@@ -212,6 +212,7 @@ export const de: Messages = {
   },
 
   inspect: {
+    resize: 'Höhe der Datenansicht ändern',
     tabs: {
       check: 'Erkundungsaufgabe',
       overview: 'Überblick',

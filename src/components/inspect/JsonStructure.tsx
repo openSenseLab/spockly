@@ -4,6 +4,7 @@ import { format, useT } from '../../i18n'
 import type { JsonInfo, JsonNode } from '../../journal/types'
 import { Badge, Callout, Tooltip, type Tone } from '../ui'
 import { cn } from '../ui/styles'
+import { useFill } from './fill'
 
 const TYPE_TONES: Record<string, Tone> = {
   object: 'purple',
@@ -121,8 +122,9 @@ function Node({ node, path, label, info, depth, select }: NodeProps) {
 
 /** The bare tree, optionally with selectable nodes. */
 export function JsonTree({ info, select }: { info: JsonInfo; select?: TreeSelection }) {
+  const fill = useFill()
   return (
-    <div className="max-h-[480px] overflow-auto rounded-xl bg-white p-3 ring-1 ring-ink-200">
+    <div className={cn('overflow-auto rounded-xl bg-white p-3 ring-1 ring-ink-200', fill ? 'min-h-40 flex-1' : 'max-h-[480px]')}>
       <Node node={info.structure} path={[]} label="JSON" info={info} depth={0} select={select} />
     </div>
   )
@@ -131,9 +133,10 @@ export function JsonTree({ info, select }: { info: JsonInfo; select?: TreeSelect
 /** Collapsible tree of a JSON source: keys, types, list lengths, examples. */
 export function JsonStructure({ info, columns }: { info: JsonInfo; columns: string[] }) {
   const t = useT()
+  const fill = useFill()
   const flattened = columns.find((column) => column.includes('.'))
   return (
-    <div className="space-y-3">
+    <div className={cn('space-y-3', fill && 'flex min-h-0 flex-1 flex-col')}>
       <Callout tone="gray" icon={<Info />}>
         <p>{t.inspect.structure.intro}</p>
         {info.kind === 'geojson' && <p className="mt-1">{t.inspect.structure.geojson}</p>}

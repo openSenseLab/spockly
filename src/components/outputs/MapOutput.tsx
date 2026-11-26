@@ -5,12 +5,14 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useLanguageStore, useT } from '../../i18n'
 import type { Basemap, MapLayer } from '../../journal/types'
 import { BASEMAPS, colorScale, sizeScale } from './mapLayers'
+import { cn } from '../ui/styles'
 import { CATEGORICAL, formatNumber } from './palette'
 
 type Props = {
   layers: MapLayer[]
   basemap?: Basemap
-  height?: number
+  /** Pixels, or 'fill': grow with the surrounding area (a flex column). */
+  height?: number | 'fill'
 }
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`)
@@ -36,7 +38,11 @@ export function MapOutput({ layers, basemap = 'light', height = 400 }: Props) {
 
   useEffect(() => {
     if (!hostRef.current) return
-    const map = L.map(hostRef.current, { scrollWheelZoom: false })
+    const host = hostRef.current
+    const map = L.map(host, { scrollWheelZoom: false })
+    // Leaflet must be told when its box changes size (e.g. the area is resized).
+    const observer = new ResizeObserver(() => map.invalidateSize())
+    observer.observe(host)
     const baseLayers = Object.fromEntries(
       (Object.keys(BASEMAPS) as Basemap[]).map((key) => [
         t.maps.basemaps[key],
@@ -115,14 +121,21 @@ export function MapOutput({ layers, basemap = 'light', height = 400 }: Props) {
     if (bounds.isValid()) map.fitBounds(bounds, { padding: [24, 24], maxZoom: 15 })
     else map.setView([51.96, 7.63], 11)
 
-    return () => void map.remove()
+    return () => {
+      observer.disconnect()
+      map.remove()
+    }
   }, [styled, basemap, language, t])
 
   const legends = styled.filter(({ legend, size }) => legend.length || size)
 
   return (
-    <div>
-      <div ref={hostRef} className="z-0 w-full overflow-hidden rounded-xl ring-1 ring-ink-200" style={{ height }} />
+    <div className={height === 'fill' ? 'flex min-h-0 flex-1 flex-col' : undefined}>
+      <div
+        ref={hostRef}
+        className={cn('z-0 w-full overflow-hidden rounded-xl ring-1 ring-ink-200', height === 'fill' && 'min-h-60 flex-1')}
+        style={height === 'fill' ? undefined : { height }}
+      />
       {legends.length > 0 && (
         <div className="mt-3 space-y-2">
           {legends.map(({ layer, legend, size, fallback }, index) => (

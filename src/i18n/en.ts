@@ -208,6 +208,7 @@ export const en = {
   },
 
   inspect: {
+    resize: 'Change the height of the data view',
     tabs: {
       check: 'Inspection task',
       overview: 'Overview',

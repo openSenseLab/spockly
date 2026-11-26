@@ -10,6 +10,7 @@ import { useJournalStore } from '../../journal/store'
 import type { BlockCell as BlockCellType, CellOutput } from '../../journal/types'
 import { DatasetHeader } from '../inspect/DatasetHeader'
 import type { SelectProps } from '../inspect/DataSelector'
+import { FillContext } from '../inspect/fill'
 import { InspectionPanel } from '../inspect/InspectionPanel'
 import { OutputView } from '../outputs/OutputView'
 import { Button, IconButton, Tooltip } from '../ui'
@@ -20,7 +21,10 @@ import { CellShell } from './CellShell'
 type Inspection = Extract<CellOutput, { type: 'inspection' }>
 
 function DatasetInspection({ cell, output, select }: { cell: BlockCellType; output: Inspection; select?: SelectProps }) {
+  const t = useT()
   const setResult = useJournalStore((state) => state.setResult)
+  const boxRef = useRef<HTMLDivElement | null>(null)
+  const [height, setHeight] = useState<number | null>(null)
   const { profile } = output
   // Selections of a dataset were inspected already as part of it: no second quiz.
   const quiz = output.source.kind !== 'extract'
@@ -32,11 +36,19 @@ function DatasetInspection({ cell, output, select }: { cell: BlockCellType; outp
   }
 
   return (
-    <div className="rounded-xl bg-ink-50/70 p-3 ring-1 ring-ink-100 sm:p-4">
-      <DatasetHeader output={output} />
-      <InspectionPanel profile={profile} solved={quiz ? solved : undefined} onSolve={quiz ? onSolve : undefined}
-        select={select}
-      />
+    <div>
+      {/* Natural height until the learner drags the handle; then a fixed height that scrolls. */}
+      <div
+        ref={boxRef}
+        className={cn('rounded-xl bg-ink-50/70 p-3 ring-1 ring-ink-100 sm:p-4', height === null ? 'overflow-y-auto' : 'flex flex-col')}
+        style={height === null ? undefined : { height }}
+      >
+        <DatasetHeader output={output} />
+        <FillContext.Provider value={height !== null}>
+          <InspectionPanel profile={profile} solved={quiz ? solved : undefined} onSolve={quiz ? onSolve : undefined} select={select} />
+        </FillContext.Provider>
+      </div>
+      <ResizeHandle height={height} measure={() => boxRef.current?.offsetHeight ?? 400} onChange={setHeight} min={160} label={t.inspect.resize} />
     </div>
   )
 }

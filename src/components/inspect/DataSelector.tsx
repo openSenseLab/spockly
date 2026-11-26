@@ -7,6 +7,7 @@ import type { ColumnKind, DatasetProfile, JsonNode, Selection, SelectionRef } fr
 import { newId } from '../../utils/id'
 import { Button, Callout, Segmented } from '../ui'
 import { cardClass, cn, inputClass } from '../ui/styles'
+import { useFill } from './fill'
 import { JsonTree } from './JsonStructure'
 
 /** The journal's (or lab's) named blocks and how to change them. */
@@ -58,6 +59,7 @@ function Checklist({
   title: string
 }) {
   const t = useT()
+  const fill = useFill()
   const toggle = (id: string) => {
     const next = new Set(chosen)
     if (next.has(id)) next.delete(id)
@@ -77,7 +79,7 @@ function Checklist({
           {t.inspect.select.none}
         </Button>
       </div>
-      <ul className="max-h-64 overflow-y-auto rounded-xl bg-white ring-1 ring-ink-200">
+      <ul className={cn('overflow-y-auto rounded-xl bg-white ring-1 ring-ink-200', !fill && 'max-h-64')}>
         {items.map((item) => (
           <li key={item.id}>
             <label className="flex cursor-pointer items-center gap-3 px-3 py-1.5 text-sm hover:bg-brand-50">
@@ -256,14 +258,21 @@ function ChoicePanel({ profile, path, choice, onAdd }: { profile: DatasetProfile
 
 function FromStructure({ profile, onAdd }: { profile: DatasetProfile; onAdd: (picks: Pick[]) => void }) {
   const t = useT()
+  const fill = useFill()
   const [path, setPath] = useState<JsonPath | null>(null)
   const json = profile.json!
   const choice = path ? choiceAt(json.structure, path) : null
 
   return (
-    <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(260px,340px)]">
+    <div
+      className={cn(
+        'grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(260px,340px)]',
+        // With a set height: the tree takes the remaining height and scrolls inside it.
+        fill && 'min-h-0 flex-1 grid-rows-[minmax(10rem,1fr)_auto] md:grid-rows-[minmax(0,1fr)]',
+      )}
+    >
       <JsonTree info={json} select={{ selected: path, onSelect: setPath }} />
-      <div className={cn(cardClass, 'p-3.5 md:self-start')}>
+      <div className={cn(cardClass, 'p-3.5 md:self-start', fill && 'md:max-h-full md:overflow-y-auto')}>
         {!path && (
           <p className="flex items-start gap-2 text-sm text-ink-500">
             <MousePointerClick className="mt-0.5 size-4 shrink-0" /> {t.inspect.select.treeHint}
@@ -422,6 +431,7 @@ function Existing({ selections, remove }: { selections: Selection[]; remove: (id
  */
 export function DataSelector({ profile, selections, add, remove }: Props) {
   const t = useT()
+  const fill = useFill()
   // GeoJSON is already one row per feature: its columns are what learners need there.
   const [mode, setMode] = useState<'structure' | 'columns'>(profile.json?.kind === 'json' ? 'structure' : 'columns')
   const [added, setAdded] = useState<string | null>(null)
@@ -434,7 +444,7 @@ export function DataSelector({ profile, selections, add, remove }: Props) {
   }
 
   return (
-    <div className="space-y-3">
+    <div className={cn('space-y-3', fill && 'flex min-h-0 flex-1 flex-col')}>
       <Callout tone="gray" icon={<Info />}>
         {t.inspect.select.intro}
       </Callout>

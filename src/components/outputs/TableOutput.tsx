@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 
 import { format, useLanguageStore, useT } from '../../i18n'
 import type { FieldInfo } from '../../journal/types'
+import { cn } from '../ui/styles'
 import { formatNumber } from './palette'
 
 type Props = {
@@ -10,9 +11,11 @@ type Props = {
   rows: Record<string, unknown>[]
   totalRows: number
   showKinds?: boolean
+  /** Grow with the surrounding area (a flex column) instead of a fixed maximum height. */
+  fill?: boolean
 }
 
-export function TableOutput({ columns, rows, totalRows, showKinds = true }: Props) {
+export function TableOutput({ columns, rows, totalRows, showKinds = true, fill = false }: Props) {
   const t = useT()
   const language = useLanguageStore((state) => state.language)
   const [sort, setSort] = useState<{ column: string; descending: boolean } | null>(null)
@@ -36,8 +39,8 @@ export function TableOutput({ columns, rows, totalRows, showKinds = true }: Prop
     )
 
   return (
-    <div className="min-w-0">
-      <div className="max-h-[420px] overflow-auto rounded-xl bg-white ring-1 ring-ink-200">
+    <div className={fill ? 'flex min-h-0 min-w-0 flex-1 flex-col' : 'min-w-0'}>
+      <div className={cn('overflow-auto rounded-xl bg-white ring-1 ring-ink-200', fill ? 'min-h-40 flex-1' : 'max-h-[420px]')}>
         <table className="data-table">
           <thead>
             <tr>

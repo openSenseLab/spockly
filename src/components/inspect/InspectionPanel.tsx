@@ -11,6 +11,7 @@ import { TableOutput } from '../outputs/TableOutput'
 import { Badge, HoverCard, Tabs, TabsContent, TabsList, TabsTrigger, type Tone } from '../ui'
 import { cardClass, cn } from '../ui/styles'
 import { DataSelector, type SelectProps } from './DataSelector'
+import { useFill } from './fill'
 import { InspectionQuiz } from './InspectionQuiz'
 import { JsonStructure } from './JsonStructure'
 
@@ -134,13 +135,16 @@ type Props = {
 
 export function InspectionPanel({ profile, solved, onSolve, select }: Props) {
   const t = useT()
+  const fill = useFill()
+  // With a set height, the open tab takes the remaining height and its content stretches.
+  const content = fill ? 'min-h-0 flex-1 overflow-auto data-[state=active]:flex data-[state=active]:flex-col' : undefined
   const language = useLanguageStore((state) => state.language)
   const missingCells = profile.columns.reduce((sum, column) => sum + column.missing, 0)
   const kinds = [...new Set(profile.columns.map((column) => column.kind))]
   const quiz = onSolve && solved
 
   return (
-    <Tabs defaultValue={quiz ? 'check' : 'overview'}>
+    <Tabs defaultValue={quiz ? 'check' : 'overview'} className={fill ? 'flex min-h-0 flex-1 flex-col' : undefined}>
       <TabsList>
         {quiz && (
           <TabsTrigger value="check">
@@ -174,12 +178,12 @@ export function InspectionPanel({ profile, solved, onSolve, select }: Props) {
       </TabsList>
 
       {quiz && (
-        <TabsContent value="check">
+        <TabsContent value="check" className={content}>
           <InspectionQuiz profile={profile} solved={solved} onSolve={onSolve} />
         </TabsContent>
       )}
 
-      <TabsContent value="overview">
+      <TabsContent value="overview" className={content}>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(140px,1fr))] gap-3">
           <Stat label={t.inspect.rows} value={profile.rows.toLocaleString(language)} hint={t.inspect.rowsHint} />
           <Stat label={t.inspect.columns} value={profile.columns.length} hint={t.inspect.columnsHint} />
@@ -209,7 +213,7 @@ export function InspectionPanel({ profile, solved, onSolve, select }: Props) {
         )}
       </TabsContent>
 
-      <TabsContent value="columns">
+      <TabsContent value="columns" className={content}>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(230px,1fr))] gap-3">
           {profile.columns.map((column) => (
             <ColumnCard key={column.name} column={column} rows={profile.rows} />
@@ -218,23 +222,23 @@ export function InspectionPanel({ profile, solved, onSolve, select }: Props) {
       </TabsContent>
 
       {profile.json && (
-        <TabsContent value="structure">
+        <TabsContent value="structure" className={content}>
           <JsonStructure info={profile.json} columns={profile.columns.map((column) => column.name)} />
         </TabsContent>
       )}
 
-      <TabsContent value="preview">
-        <TableOutput columns={profile.columns.map(({ name, kind }) => ({ name, kind }))} rows={profile.preview} totalRows={profile.rows} />
+      <TabsContent value="preview" className={content}>
+        <TableOutput columns={profile.columns.map(({ name, kind }) => ({ name, kind }))} rows={profile.preview} totalRows={profile.rows} fill={fill} />
       </TabsContent>
 
       {profile.mapPreview && (
-        <TabsContent value="map">
-          <MapOutput layers={[singleLayer(profile.mapPreview)]} height={320} />
+        <TabsContent value="map" className={content}>
+          <MapOutput layers={[singleLayer(profile.mapPreview)]} height={fill ? 'fill' : 320} />
         </TabsContent>
       )}
 
       {select && (
-        <TabsContent value="select">
+        <TabsContent value="select" className={content}>
           <DataSelector profile={profile} {...select} />
         </TabsContent>
       )}
