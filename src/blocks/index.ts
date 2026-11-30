@@ -7,7 +7,7 @@ import './web'
 import './steps'
 import './views'
 
-export { generate } from './program'
+export { generate, openEmptyDatasetWarning } from './program'
 export { followRename } from './rename'
 export { refreshFieldLabels } from './fields'
 export { misfitAfterDrop, narrowKinds, whyNotFit } from './fit'

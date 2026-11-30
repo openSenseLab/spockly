@@ -189,6 +189,17 @@ export function literal(text: string): string {
 /** A column name as Python text, e.g. "value" → "value" in quotes. */
 export const quoted = (name: string) => JSON.stringify(name)
 
+/**
+ * Opens the warning of an empty dataset just dropped on the canvas: students rarely click the
+ * warning sign, and would run an empty program wondering where the data is. It closes by itself
+ * once a block is inside (the warning goes). Other warnings stay closed until clicked.
+ */
+export function openEmptyDatasetWarning(block: Blockly.BlockSvg) {
+  if (block.type !== DATASET || block.isInFlyout || stepsOf(block).length) return
+  const icon = block.getIcon<Blockly.icons.WarningIcon>(Blockly.icons.WarningIcon.TYPE)
+  if (icon && !icon.bubbleIsVisible()) void icon.setBubbleVisible(true)
+}
+
 let tracing = false
 
 pythonGenerator.forBlock[DATASET] = (block, generator) => {

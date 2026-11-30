@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import * as Blockly from 'blockly'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import type { Snapshot } from '../core/fromPython'
-import './index'
+import { generate, openEmptyDatasetWarning } from './index'
 import { ADVICE_CLASS, FAILED_CLASS, markAdvice, markFailure, ranAsItIs, signatures, unchangedSinceRun } from './runState'
 
 const stack = (...blocks: object[]) =>
@@ -128,6 +128,33 @@ describe('the block a run failed at', () => {
     expect(zahl.getSvgRoot().classList.contains(FAILED_CLASS)).toBe(false)
     expect(zahl.getIcon(Blockly.icons.WarningIcon.TYPE)).toBeUndefined()
     expect(Blockly.Tooltip.getTooltipOfObject(zahl)).toBe(own)
+    workspace.dispose()
+  }, CANVAS_TIMEOUT)
+})
+
+describe('an empty dataset dropped on the canvas', () => {
+  it('opens its warning by itself, and not once a block is inside', () => {
+    HTMLCanvasElement.prototype.getContext = (() => null) as typeof HTMLCanvasElement.prototype.getContext
+    const workspace = Blockly.inject(document.body.appendChild(document.createElement('div')), {})
+    const dataset = workspace.newBlock('spockly_dataset') as Blockly.BlockSvg
+    dataset.initSvg()
+    dataset.render()
+    generate(workspace)
+    // jsdom can't draw a bubble: what counts is that it is asked to open.
+    const open = vi.spyOn(Blockly.icons.WarningIcon.prototype, 'setBubbleVisible').mockResolvedValue()
+    openEmptyDatasetWarning(dataset)
+    expect(open).toHaveBeenCalledWith(true)
+    open.mockClear()
+
+    const full = Blockly.serialization.blocks.append(
+      { type: 'spockly_dataset', inputs: { STEPS: { block: { type: 'load_file' } } } },
+      workspace,
+    ) as Blockly.BlockSvg
+    generate(workspace)
+    openEmptyDatasetWarning(full)
+    expect(full.getIcon(Blockly.icons.WarningIcon.TYPE)).toBeUndefined()
+    expect(open).not.toHaveBeenCalled()
+    open.mockRestore()
     workspace.dispose()
   }, CANVAS_TIMEOUT)
 })

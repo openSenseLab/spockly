@@ -12,6 +12,7 @@ import {
   markRunState,
   misfitAfterDrop,
   narrowKinds,
+  openEmptyDatasetWarning,
   ranAsItIs,
   refreshFieldLabels,
   spocklyTheme,
@@ -166,11 +167,12 @@ export function BlocklyWorkspace({ workspaceVersion }: BlocklyWorkspaceProps) {
         }
         // After Blockly has drawn the dropped blocks where they are now (their connections
         // move with the drawing), and before it bumps them away from blocks they don't fit.
-        void Blockly.renderManagement
-          .finishQueuedRenders()
-          .then(() =>
-            showMisfit(block.isDisposed() ? null : misfitAfterDrop(block)),
-          );
+        void Blockly.renderManagement.finishQueuedRenders().then(() => {
+          if (block.isDisposed()) return showMisfit(null);
+          showMisfit(misfitAfterDrop(block));
+          // An empty dataset says at once what goes in it (other warnings open on a click).
+          openEmptyDatasetWarning(block as Blockly.BlockSvg);
+        });
         return;
       }
       // Clicking a block shows what the data looked like after it (its Zwischenstand).
