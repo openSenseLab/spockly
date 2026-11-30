@@ -251,6 +251,25 @@ describe('measurements need one row per sensor', () => {
     warn.mockRestore()
   })
 
+  it('goes under the stations table, too: then it fetches for the rows above, in the same dataset', () => {
+    const warn = vi.spyOn(Blockly.Block.prototype, 'setWarningText')
+    const steps = (rows: string) => [
+      { type: 'osem_fetch', fields: { BOX0: ID } },
+      { type: 'step_read_json' },
+      { type: 'osem_table', fields: { ROWS: rows } },
+      { type: 'osem_measurements', fields: { DATASET: 'anderer', PERIOD: '1d' } },
+    ]
+    const { shown } = generate(workspaceWith(steps('sensor')))
+    // The rows above are "station" until the measurements replace them.
+    expect(shown).toContain('aktiv = station[zuletzt >= von]')
+    expect(shown).toContain('station = pd.concat(teile, ignore_index=True)')
+    expect(warn).toHaveBeenCalledWith(null, 'rows')
+    warn.mockClear()
+    generate(workspaceWith(steps('station')))
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('„Station“: Stell dort „Sensor“ ein'), 'rows')
+    warn.mockRestore()
+  })
+
   it('warns, too, when the dataset has no stations table at all (e.g. the list block instead)', () => {
     const warn = vi.spyOn(Blockly.Block.prototype, 'setWarningText')
     generate(

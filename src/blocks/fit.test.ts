@@ -48,16 +48,18 @@ describe('which blocks fit together', () => {
     expect(whyNotFit(block(ws, 'step_convert_column').nextConnection!, block(ws, 'load_file'))).toContain('gehört darum ganz oben in einen Datensatz')
   })
 
-  it('sends the measurements to a dataset of their own, made from the rows they name', () => {
+  it('puts the measurements under a table, or at the top of a dataset of their own; not under text', () => {
     const ws = workspace()
     const measurements = block(ws, 'osem_measurements')
     measurements.setFieldValue('sensors', 'DATASET')
-    const split = block(ws, 'step_split_position')
-    expect(snaps(ws, split.nextConnection!, measurements)).toBe(false)
-    expect(whyNotFit(split.nextConnection!, measurements)).toBe(
-      'Dieser Block macht einen neuen Datensatz aus den Zeilen von „sensors“. Darum steht er ganz oben in einem eigenen Datensatz: Zieh einen neuen „Datensatz“-Block (unter „Datensatz“) auf die Arbeitsfläche und steck diesen Block dort ganz oben hinein.',
-    )
+    expect(snaps(ws, block(ws, 'osem_table').nextConnection!, measurements)).toBe(true)
+    expect(snaps(ws, block(ws, 'step_split_position').nextConnection!, measurements)).toBe(true)
     expect(snaps(ws, block(ws, 'spockly_dataset').getInput('STEPS')!.connection!, measurements)).toBe(true)
+    const json = block(ws, 'step_read_json')
+    expect(snaps(ws, json.nextConnection!, measurements)).toBe(false)
+    expect(whyNotFit(json.nextConnection!, measurements)).toBe(
+      'Dieser Block holt Messwerte für jede Zeile einer Tabelle. Steck ihn unter „mache eine Tabelle aus den Stationen: 1 Zeile pro Sensor“ oder ganz oben in einen eigenen Datensatz (neuer „Datensatz“-Block unter „Datensatz“): Dann nimmt er die Zeilen von „sensors“.',
+    )
   })
 
   it('keeps "zeige …" blocks below datasets, not inside', () => {

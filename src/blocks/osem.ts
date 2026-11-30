@@ -12,7 +12,7 @@ import { pythonGenerator } from 'blockly/python'
 import { formatDate, formatNumber, lang, pick, t } from '../i18n'
 import './fields'
 import { AREA_PRESETS, areaPreset, type Bbox, bboxText, CUSTOM_PERIOD, parseBbox, daysAgo, daysBetween, parseDay, PERIODS, rowsFor, type PeriodId } from './osem/presets'
-import { categoryNames, datasetBlocks, datasetNameOf, needs, pythonNameOf, SOURCES, stepShape, stepsOf, variableFor } from './program'
+import { categoryNames, datasetBlocks, datasetNameOf, datasetOf, needs, pythonNameOf, SOURCES, stepBefore, stepShape, stepsOf, variableFor } from './program'
 import { COORDINATES_COLUMN as COORDINATES } from './steps'
 
 export const OSEM_API = 'https://api.opensensemap.org'
@@ -61,6 +61,16 @@ export class FieldDay extends Blockly.FieldTextInput {
 Blockly.fieldRegistry.register('field_day', FieldDay)
 
 // The "vom … bis …" row only for "eigener Zeitraum …".
+/** Under a table, the measurements are for the rows above: the field names the block's own dataset. */
+Blockly.Extensions.register('osem_rows_above', function (this: Blockly.Block) {
+  this.setOnChange(() => {
+    if (this.isInFlyout || !stepBefore(this)) return
+    const own = datasetOf(this)
+    const name = own ? datasetNameOf(own) : ''
+    if (name && this.getFieldValue('DATASET') !== name) this.setFieldValue(name, 'DATASET')
+  })
+})
+
 Blockly.Extensions.register('osem_custom_period', function (this: Blockly.Block) {
   const show = (value: unknown) => {
     this.getInput('RANGE')?.setVisible(value === CUSTOM_PERIOD)
@@ -371,8 +381,9 @@ Blockly.common.defineBlocksWithJsonArray([
       { type: 'field_day', name: 'TO', daysAgo: 0 },
       { type: 'input_dummy', name: 'RANGE' },
     ],
-    extensions: ['osem_custom_period'],
-    ...stepShape(['start'], 'table'),
+    extensions: ['osem_custom_period', 'osem_rows_above'],
+    // At the top of a dataset: the rows of the dataset it names. Under a table: the rows above it.
+    ...stepShape(['start', 'table'], 'table'),
     style: 'osem_blocks',
     tooltip: t('block.osemMeasurements.tooltip', {
       day: PERIODS['1d'].rows,
@@ -497,12 +508,16 @@ pythonGenerator.forBlock[OSEM_MEASUREMENTS] = (block, generator) => {
     'from pyodide.http import open_url',
     'from spockly import hinweis',
   )
-  const chosen = String(block.getFieldValue('DATASET') ?? '')
-  const source = datasetBlocks(block.workspace).find((d) => datasetNameOf(d) === chosen)
-  const rows = source ? pythonNameOf(source) : 'None'
+  // Under a table: the rows above, in its own dataset. At the top: the dataset it names.
+  const own = stepBefore(block) ? datasetOf(block) : null
+  const chosen = own ? datasetNameOf(own) : String(block.getFieldValue('DATASET') ?? '')
+  const source = own ?? datasetBlocks(block.workspace).find((d) => datasetNameOf(d) === chosen)
+  const rows = own ? name : source ? pythonNameOf(source) : 'None'
   // The measurements are asked per sensor: a table of stations has no sensor_id. Said at once, before a run.
   // Without the stations table (e.g. "mache eine Tabelle aus der Liste" instead) the rows have no such ids either.
-  const steps = source ? stepsOf(source) : []
+  const all = source ? stepsOf(source) : []
+  // In its own dataset only the steps above it count.
+  const steps = own ? all.slice(0, all.indexOf(block)) : all
   const table = steps.filter((step) => step.type === OSEM_TABLE).at(-1)
   const where = { dataset: chosen, ...categoryNames() }
   const rowsWarning =
