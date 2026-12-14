@@ -2,9 +2,9 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-// https://vite.dev/config/
+// Used only with VITE_OSEM_PROXY=/osem-api: in case openSenseMap stops letting other
+// websites read its answers (src/core/osemAccess.ts).
 const osemProxy = {
-  // openSenseMap doesn't allow other websites to read its answers (src/core/osemAccess.ts).
   '/osem-api': {
     target: 'https://api.opensensemap.org',
     changeOrigin: true,
@@ -12,6 +12,7 @@ const osemProxy = {
   },
 }
 
+// https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
   server: { proxy: osemProxy },
