@@ -149,10 +149,10 @@ export function blocksInRunOrder(workspace: Blockly.Workspace): Blockly.Block[] 
  * app knows the block finished (and what data it had). The first block
  * without one is the one that failed.
  */
-export function traced(block: Blockly.Block, variable: string): string {
+export function traced(block: Blockly.Block, variable: string, extra = ''): string {
   if (!tracing) return ''
   needs(pythonGenerator, 'from spockly import merke')
-  return `merke(${JSON.stringify(block.id)}, ${variable})\n`
+  return `merke(${JSON.stringify(block.id)}, ${variable}${extra})\n`
 }
 
 /**

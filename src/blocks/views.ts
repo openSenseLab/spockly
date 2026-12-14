@@ -120,6 +120,7 @@ pythonGenerator.forBlock[VIEW_CHART] = (block, generator) => {
   return (
     `zeige_zeitverlauf(${chosen.variable}, zeit=${field(block, 'TIME')}, wert=${field(block, 'VALUE')}, ` +
     `je=${optional(block, 'GROUP')}, titel=${quoted(chosen.title)})\n` +
-    traced(block, chosen.variable)
+    // The Zwischenstand also says whether "eine Linie je …" mixes quantities (for the block's advice).
+    traced(block, chosen.variable, `, je=${optional(block, 'GROUP')}`)
   )
 }

@@ -30,6 +30,10 @@ export interface ViewOptions {
   zeit?: string | null
   wert?: string | null
   je?: string | null
+  /** The time chart's groups when they are different quantities, with their units ("" if unknown): one chart each. */
+  groessen?: Record<string, string> | null
+  /** Each line of the time chart mixes these quantities: [column, its values]. */
+  gemischt?: [string, string[]] | null
 }
 
 export interface View {
@@ -131,6 +135,10 @@ export type Snapshot =
       anzahl: number
       /** Distinct values per column, in all rows (`zeilen` are only the first); not for columns of lists. */
       verschieden?: Record<string, number>
+      /** After „zeige … als Zeitverlauf“: the quantities its lines would mix, with their units ("" if unknown). */
+      groessen?: Record<string, string>
+      /** After „zeige … als Zeitverlauf“: each line mixes these quantities ([column, its values]). */
+      gemischt?: [string, string[]]
     }
   | { art: 'text' | 'json' | 'anderes'; text: string; anzahl: number | null }
 

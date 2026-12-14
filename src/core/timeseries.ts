@@ -17,10 +17,14 @@ export type SeriesStat = 'mean' | 'max' | 'min' | 'count'
 
 /** More steps than this can't be drawn sensibly in a panel; such a step is not offered. */
 export const MAX_STEPS = 5000
+/** About how long each calendar step is (a day may be 23 hours on the change to summer time). */
+const STEP_MS: Record<Exclude<TimeStep, 'raw'>, number> = { hour: 3_600_000, day: 86_400_000, month: 28 * 86_400_000, year: 365 * 86_400_000 }
 /** The automatic step is the finest with at most this many steps. */
 const AUTO_STEPS = 200
 /** Up to this many places, one line each; more are drawn as one line with their range. */
 export const MAX_PLACE_LINES = 3
+/** Groups the student chose („eine Linie je …“, e.g. a sensor type) get a line each up to this many. */
+export const MAX_GROUP_LINES = 6
 
 const pad = (n: number, width = 2) => String(n).padStart(width, '0')
 
@@ -120,7 +124,7 @@ export interface StepChoice {
  * The steps that make sense for these times (at least 2 and at most
  * MAX_STEPS points, each coarser than the last), and the automatic choice.
  */
-export function stepsFor(times: number[]): { steps: StepChoice[]; auto: TimeStep } | null {
+export function stepsFor(times: number[]): { steps: StepChoice[]; auto: TimeStep; fromData: boolean } | null {
   if (times.length === 0) return null
   const [first, last] = extent(times)
   const steps: StepChoice[] = []
@@ -132,9 +136,15 @@ export function stepsFor(times: number[]): { steps: StepChoice[]; auto: TimeStep
   }
   if (steps.length === 0) return null
   // The finest calendar step with a readable number of points; raw only if nothing else fits.
-  const calendar = steps.filter((s) => s.step !== 'raw')
+  // Not finer than the data itself: values already one per day (e.g. a daily mean) are no hourly line with gaps.
+  const sorted = [...new Set(times)].sort((a, b) => a - b)
+  let gap = Infinity
+  for (let i = 1; i < sorted.length; i++) gap = Math.min(gap, sorted[i] - sorted[i - 1])
+  const fits = steps.filter((s) => s.step !== 'raw' && STEP_MS[s.step] >= gap * 0.9)
+  const calendar = fits.length ? fits : steps.filter((s) => s.step !== 'raw')
   const auto = calendar.find((s) => s.count <= AUTO_STEPS) ?? calendar.at(-1) ?? steps[0]
-  return { steps, auto: auto.step }
+  // fromData: the data has one value per step at most (e.g. a daily mean), so finer steps were left out.
+  return { steps, auto: auto.step, fromData: fits.length > 0 && fits.length < steps.filter((s) => s.step !== 'raw').length }
 }
 
 /** True if the table has a time column with at least two different times: worth a chart. */
@@ -195,7 +205,14 @@ const statOf = (acc: Acc | undefined, stat: SeriesStat): number | null => {
  */
 export function timeSeriesOf(
   table: DataTable,
-  { measure, stat, step, time = timeColumnOf(table)?.name, groupBy }: { measure?: string; stat: SeriesStat; step: TimeStep; time?: string; groupBy?: string },
+  {
+    measure,
+    stat,
+    step,
+    time = timeColumnOf(table)?.name,
+    groupBy,
+    lines = groupBy ? MAX_GROUP_LINES : MAX_PLACE_LINES,
+  }: { measure?: string; stat: SeriesStat; step: TimeStep; time?: string; groupBy?: string; lines?: number },
 ): TimeSeries | null {
   if (!time) return null
   const lat = table.columns.find((c) => c.semanticType === 'latitude')?.name
@@ -240,7 +257,7 @@ export function timeSeriesOf(
   const index = new Map(points.map((p, i) => [p.key, i]))
 
   const places = placeNames.size
-  const perPlace = places >= 2 && places <= MAX_PLACE_LINES
+  const perPlace = places >= 2 && places <= lines
   const groups = perPlace ? [...placeNames.keys()] : ['']
   const accs = new Map(groups.map((g) => [g, new Map<number, Acc>()]))
   for (const r of rows) {

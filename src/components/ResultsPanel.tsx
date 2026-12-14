@@ -55,7 +55,7 @@ function ViewCard({ view }: { view: View }) {
           <DataPreview columns={raw.spalten} types={raw.typen} rows={raw.zeilen.slice(0, TABLE_ROWS)} total={raw.anzahl} />
         )}
         {kind === 'karte' && <MapPreview table={table} hidden={NONE_HIDDEN} />}
-        {kind === 'zeitverlauf' && <TimeChart table={table} hidden={NONE_HIDDEN} groupBy={options.je ?? undefined} />}
+        {kind === 'zeitverlauf' && <TimeChart table={table} hidden={NONE_HIDDEN} groupBy={options.je ?? undefined} quantities={options.groessen} mixed={options.gemischt} />}
       </Flex>
     </Card>
   )

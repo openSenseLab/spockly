@@ -128,7 +128,8 @@ describe('generate', () => {
     expect(run).toContain('sensoren = json.loads(sensoren)\nmerke("json", sensoren)')
     expect(run).toContain('merke("datum", messwerte)')
     // Also after each "zeige …" block: then a failed one is known too.
-    expect(run).toMatch(/^zeige_zeitverlauf\(.*\nmerke\("verlauf", messwerte\)$/m)
+    // The time chart's also says by what its lines go, so the app can tell when they mix quantities.
+    expect(run).toMatch(/^zeige_zeitverlauf\(.*\nmerke\("verlauf", messwerte, je="station_name"\)$/m)
     expect(run.replace(/^merke\(.*\n?/gm, '').replace('from spockly import merke\n', '').trim()).toBe(shown)
   })
 

@@ -4,6 +4,7 @@ Die Blöcke "zeige …" werden zu diesen Funktionen. Sie schicken die Tabelle an
 die App, die sie dann zeichnet; an den Daten ändern sie nichts.
 """
 import json
+import re
 
 import pandas as pd
 
@@ -133,7 +134,8 @@ def zeige_zeitverlauf(daten, zeit, wert, je=None, titel=""):
         return
     _pruefe_spalten(daten, zeit, wert)
     je = _wenn_da(daten, je, f"darum zeigt der Zeitverlauf „{titel}“ eine Linie für alle Zeilen. Wähl bei „eine Linie je“ eine andere Spalte.")
-    optionen = {"zeit": zeit, "wert": wert, "je": je}
+    # Verschiedene Messgrößen (z. B. PM10 und Temperatur) bekommen je ein eigenes Diagramm mit eigener Achse.
+    optionen = {"zeit": zeit, "wert": wert, "je": je, "groessen": messgroessen(daten, je), "gemischt": gemischte_groessen(daten, je)}
     spockly_app.zeige("zeitverlauf", titel, _paket(daten), json.dumps(optionen))
 
 
@@ -161,13 +163,71 @@ def hinweis(text):
     spockly_app.hinweis(str(text))
 
 
-def merke(block, wert):
+_EINHEIT = re.compile(r"(^|[_.])(unit|einheit)$", re.IGNORECASE)
+_MESSGROESSE = re.compile(r"(^|[_.])(title|titel|unit|einheit|phenomenon|sensortype|messgroesse|messgröße)$", re.IGNORECASE)
+
+
+def messgroessen(daten, je):
+    """Ob „eine Linie je …“ verschiedene Messgrößen trennt, und mit welcher Einheit.
+
+    PM10 in µg/m³, Temperatur in °C und Luftfeuchte in % passen nicht auf eine
+    Achse. Gibt dann {Gruppe: Einheit} zurück ("" wenn die Einheit nicht in den
+    Daten steht), sonst None: Stationen, die dasselbe messen, bleiben Linien
+    auf einer Achse.
+
+    Steht eine Spalte mit Einheiten in den Daten (z. B. sensor_unit), zählt sie:
+    PM10 und PM2.5 haben beide µg/m³ und dürfen auf eine Achse. Sonst zählt der
+    Name der Spalte (z. B. sensor_title: der Name eines Sensors sagt, was er misst).
+    """
+    if not je or not isinstance(daten, pd.DataFrame) or je not in daten.columns:
+        return None
+    gruppen = [str(g) for g in daten[je].dropna().unique()]
+    if len(gruppen) < 2:
+        return None
+    if _EINHEIT.search(str(je)):
+        return {g: g for g in gruppen}
+    einheit = next((s for s in daten.columns if s != je and _EINHEIT.search(str(s))), None)
+    if einheit is not None:
+        paare = daten[[je, einheit]].dropna().drop_duplicates(subset=[je])
+        einheiten = {str(g): str(e) for g, e in zip(paare[je], paare[einheit])}
+        return einheiten if len(set(einheiten.values())) > 1 else None
+    if _MESSGROESSE.search(str(je)):
+        return {g: "" for g in gruppen}
+    return None
+
+
+def gemischte_groessen(daten, je):
+    """Ob jede Linie selbst verschiedene Messgrößen mischt, z. B. eine Linie je Station über alle Sensoren.
+
+    Gibt dann (Spalte, [Messgrößen]) zurück, sonst None: Die Spalte (Einheit, sonst
+    z. B. sensor_title) hat mehr als einen Wert, und die Linien trennen sie nicht.
+    """
+    if not isinstance(daten, pd.DataFrame) or messgroessen(daten, je):
+        return None
+    spalten = [s for s in daten.columns if s != je]
+    groesse = next((s for s in spalten if _EINHEIT.search(str(s))), None)
+    if groesse is None:
+        groesse = next((s for s in spalten if _MESSGROESSE.search(str(s))), None)
+    if groesse is None:
+        return None
+    werte = [str(w) for w in daten[groesse].dropna().unique()]
+    return (str(groesse), werte) if len(werte) > 1 else None
+
+
+def merke(block, wert, je=False):
     """Für die App: wie die Daten nach einem Block aussehen (der Zwischenstand).
 
     Die App fügt diese Zeilen beim Ausführen nach jedem Schritt ein; im
     Python-Code, den du siehst, stehen sie nicht. An den Daten ändern sie nichts.
     """
-    spockly_app.merke(block, _zwischenstand(wert))
+    stand = _zwischenstand(wert)
+    if je is not False:
+        # Nach „zeige … als Zeitverlauf“, für den Rat an diesem Block: ob Messgrößen gemischt werden.
+        mehr = {"groessen": messgroessen(wert, je), "gemischt": gemischte_groessen(wert, je)}
+        mehr = {k: v for k, v in mehr.items() if v}
+        if mehr:
+            stand = json.dumps({**json.loads(stand), **mehr})
+    spockly_app.merke(block, stand)
 
 
 def _verschieden(daten):

@@ -50,6 +50,12 @@ describe('stepsFor', () => {
     const times = Array.from({ length: 24 * 12 }, (_, i) => new Date(2026, 9, 27, 0, i * 5).getTime())
     expect(stepsFor(times)!.auto).toBe('hour')
   })
+
+  it('picks no step finer than the data: daily means stay one point per day, not hours with gaps', () => {
+    // „fasse zusammen: … je Tag“: midnight UTC of three days.
+    const times = ['2026-11-28T00:00:00Z', '2026-11-29T00:00:00Z', '2026-11-30T00:00:00Z'].map((v) => parseTime(v)!)
+    expect(stepsFor(times)!.auto).toBe('day')
+  })
 })
 
 describe('timeSeriesOf', () => {
@@ -143,5 +149,13 @@ describe('timeSeriesOf with groupBy', () => {
       ['Schulhof', [3, 4]],
       ['Park', [5, null]],
     ])
+  })
+
+  it('draws up to six chosen groups as lines of their own (sensor types are no places to mix)', () => {
+    const kinds = ['PM10', 'PM2.5', 'Temperatur', 'Luftfeuchte']
+    const rows = kinds.flatMap((kind, k) => ['2024-01', '2024-02'].map((zeit) => ({ zeit, sensor: kind, wert: k })))
+    const t = table([col('zeit', 'date', 'timestamp'), col('sensor', 'string', 'category'), col('wert', 'number', 'measurement')], rows)
+    const s = timeSeriesOf(t, { measure: 'wert', stat: 'mean', step: 'month', groupBy: 'sensor' })!
+    expect(s.series.map((x) => x.label)).toEqual(kinds)
   })
 })
