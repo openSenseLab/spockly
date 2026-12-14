@@ -9,6 +9,7 @@ import { blockText, datasetOf } from './blocks/program'
 import { BlocklyWorkspace } from './components/BlocklyWorkspace'
 import { getActiveWorkspace } from './components/blockly/carryWorkspace'
 import { LanguageSwitch } from './components/LanguageSwitch'
+import { ModeSwitch } from './components/ModeSwitch'
 import { ResultsPanel } from './components/ResultsPanel'
 import { SnapshotPanel } from './components/SnapshotPanel'
 import { usePythonRunner, type PythonRunStatus } from './hooks/usePythonRunner'
@@ -95,8 +96,12 @@ function App() {
     <Box className="app-shell">
       <header className="hero-panel">
         <div>
-          <Heading size="8">spockly</Heading>
-          <Text as="p" size="4" className="hero-copy">
+          {/* First thing seen: the canvas, or the journal. */}
+          <Flex align="center" gap="4" wrap="wrap">
+            <Heading size="8">spockly</Heading>
+            <ModeSwitch mode="canvas" />
+          </Flex>
+          <Text as="p" size="4" mt="2" className="hero-copy">
             {t('app.tagline')}
           </Text>
         </div>

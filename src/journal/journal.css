@@ -1,0 +1,336 @@
+/* The journal: a document of cells, read from top to bottom. */
+.journal-shell {
+  min-height: 100vh;
+  background: linear-gradient(180deg, #ecfeff 0%, #f8fafc 280px);
+}
+
+/* Above Blockly's toolbox (z-index 70), which would slide over it when scrolling. */
+.journal-header {
+  position: sticky;
+  top: 0;
+  z-index: 80;
+  padding: 10px 24px;
+  background: rgba(255, 255, 255, 0.92);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(6px);
+}
+
+.journal-page {
+  width: min(1100px, 100% - 32px);
+  margin: 0 auto;
+  padding: 32px 0 120px;
+}
+
+.journal-title,
+.journal-author {
+  display: block;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  border-radius: 8px;
+  padding: 2px 6px;
+  margin-left: -6px;
+  color: var(--gray-12);
+  font-family: inherit;
+  outline: none;
+}
+
+.journal-title {
+  font-size: 2.2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.journal-author {
+  margin-top: 4px;
+  font-size: 1rem;
+  color: var(--gray-11);
+}
+
+.journal-title:hover,
+.journal-author:hover {
+  background: rgba(15, 23, 42, 0.04);
+}
+
+.journal-title:focus,
+.journal-author:focus {
+  background: #fff;
+  box-shadow: 0 0 0 2px var(--cyan-6);
+}
+
+/* The five steps in a row; on a phone only their numbers and ticks. */
+.journal-steps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.journal-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--gray-10);
+}
+
+.journal-step-mark {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 10px;
+  background: var(--gray-3);
+  font-weight: 700;
+}
+
+.journal-step.done {
+  color: var(--gray-12);
+}
+
+.journal-step.done .journal-step-mark {
+  background: var(--grass-9);
+  color: #fff;
+}
+
+.journal-step.current {
+  color: var(--gray-12);
+  font-weight: 600;
+}
+
+.journal-step.current .journal-step-mark {
+  background: var(--cyan-9);
+  color: #fff;
+  box-shadow: 0 0 0 4px var(--cyan-4);
+}
+
+.journal-cell {
+  overflow: visible;
+  contain: none;
+  min-width: 0;
+}
+
+.journal-data {
+  border-left: 4px solid var(--indigo-8);
+}
+
+.journal-analysis {
+  border-left: 4px solid var(--orange-8);
+}
+
+.journal-cell-title {
+  min-width: 0;
+  flex: 1 1 auto;
+  max-width: 360px;
+  font-weight: 600;
+}
+
+/* The canvas: drag its lower right corner to make it taller. */
+.journal-canvas {
+  display: flex;
+  height: 400px;
+  min-height: 220px;
+  resize: vertical;
+  overflow: hidden;
+}
+
+/* Under the canvas, with room: the shared code style (App.css) sets no margin. */
+.journal-cell .journal-code {
+  margin-top: 12px;
+  max-height: 320px;
+}
+
+.journal-snapshot {
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--gray-2);
+  border: 1px solid var(--gray-4);
+  min-width: 0;
+}
+
+/* Text as it arrived (e.g. JSON in one long line): wrapped, and scrollable when long. */
+.journal-snapshot .snapshot-text {
+  margin: 0;
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+}
+
+/* A cell's head: its name and state on the left, what to do on the right; stacked on a phone. */
+.journal-cell-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 8px;
+  margin-bottom: 10px;
+}
+
+.journal-cell-name {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.journal-cell-actions .rt-IconButton {
+  font-size: 14px;
+}
+
+/* What the run gave: datasets, views, notes. */
+.journal-result {
+  padding: 12px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid var(--gray-5);
+  min-width: 0;
+}
+
+.journal-dataset-result {
+  padding: 8px 0 12px;
+  border-bottom: 1px solid var(--gray-4);
+  min-width: 0;
+}
+
+/* Text or translated JSON that isn't a table yet: its beginning, scrollable. */
+.journal-raw {
+  max-height: 240px;
+  overflow: auto;
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.85rem;
+}
+
+.journal-dataset-result:last-of-type {
+  border-bottom: 0;
+}
+
+.journal-output {
+  max-height: 200px;
+}
+
+.journal-markdown {
+  cursor: text;
+  line-height: 1.6;
+  border-radius: 8px;
+  padding: 2px 4px;
+}
+
+.journal-markdown:hover {
+  background: rgba(15, 23, 42, 0.03);
+}
+
+.journal-markdown h2,
+.journal-markdown h3,
+.journal-markdown h4 {
+  margin: 0.3em 0;
+}
+
+.journal-markdown p,
+.journal-markdown ul {
+  margin: 0.4em 0;
+}
+
+/* The "+" between cells shows when the mouse is near. */
+.journal-insert {
+  display: flex;
+  justify-content: center;
+  height: 28px;
+  align-items: center;
+}
+
+.journal-insert-button {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid var(--cyan-6);
+  background: #fff;
+  color: var(--cyan-11);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.journal-insert:hover .journal-insert-button,
+.journal-insert-button:focus-visible,
+.journal-insert-button[data-state="open"] {
+  opacity: 1;
+}
+
+.journal-add-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.journal-add-card {
+  text-align: left;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px dashed var(--gray-7);
+  background: rgba(255, 255, 255, 0.7);
+  cursor: pointer;
+  font: inherit;
+}
+
+.journal-add-card:hover {
+  border-color: var(--cyan-8);
+  background: #fff;
+}
+
+@media (max-width: 720px) {
+  /* On a phone the header scrolls away: it would take a third of the screen. */
+  .journal-header {
+    position: static;
+    padding: 10px 16px;
+  }
+
+  .journal-page {
+    width: calc(100% - 32px);
+  }
+
+  .journal-step > span:last-child {
+    display: none;
+  }
+
+  .journal-add-cards {
+    grid-template-columns: 1fr;
+  }
+
+  .journal-title {
+    font-size: 1.6rem;
+  }
+
+  /* Less canvas height on a phone; the corner still makes it taller. */
+  .journal-canvas {
+    height: 340px;
+  }
+
+  .journal-result,
+  .journal-snapshot {
+    padding: 8px;
+  }
+
+  /* On a phone: name and state on one row, the buttons on their own row below, with room between. */
+  .journal-cell-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .journal-cell-name {
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+  }
+
+  .journal-cell-head > .rt-Flex:last-child {
+    justify-content: flex-start;
+    padding-top: 10px;
+    border-top: 1px solid var(--gray-4);
+  }
+}

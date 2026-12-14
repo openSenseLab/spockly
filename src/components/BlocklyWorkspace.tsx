@@ -21,7 +21,12 @@ import {
 import { DEFAULT_PYTHON_CODE } from "../constants";
 import { lang, t } from "../i18n";
 import { useAppStore } from "../store/useAppStore";
-import { carriedState, setActiveWorkspace } from "./blockly/carryWorkspace";
+import {
+  carriedState,
+  getActiveWorkspace,
+  setActiveWorkspace,
+  setMainWorkspace,
+} from "./blockly/carryWorkspace";
 import { quickTooltips } from "./blockly/quickTooltips";
 import "./blockly/wrapWarnings";
 
@@ -58,8 +63,20 @@ if (typeof dropDownInternals?.getBoundsInfo === "function") {
   };
 }
 
+/** A journal cell's canvas: its blocks and toolbox, and where its changes go. */
+export type CellCanvas = {
+  initialState: object | null;
+  toolbox: Blockly.utils.toolbox.ToolboxDefinition;
+  /** After every change to the blocks: their state (to keep) and the code generated now. */
+  onChange: (state: object, code: { shown: string; run: string }) => void;
+  onReady?: (workspace: Blockly.WorkspaceSvg | null) => void;
+};
+
 type BlocklyWorkspaceProps = {
-  workspaceVersion: number;
+  /** The single canvas: "clear the canvas" bumps it. */
+  workspaceVersion?: number;
+  /** A journal cell instead of the single canvas. */
+  cell?: CellCanvas;
 };
 
 const updateDerivedState = (workspace: Blockly.WorkspaceSvg) => {
@@ -108,10 +125,12 @@ const resetWorkspaceState = (workspace: Blockly.WorkspaceSvg) => {
   updateDerivedState(workspace);
 };
 
-export function BlocklyWorkspace({ workspaceVersion }: BlocklyWorkspaceProps) {
+export function BlocklyWorkspace({ workspaceVersion = 0, cell }: BlocklyWorkspaceProps) {
   const blocklyRef = useRef<HTMLDivElement | null>(null);
   const workspaceRef = useRef<Blockly.WorkspaceSvg | null>(null);
   const firstVersion = useRef(workspaceVersion);
+  // Taken once, like the workspace it makes (the journal passes the same object each render).
+  const cellRef = useRef(cell);
   /** Why the last dropped blocks didn't snap to the block next to them (see blocks/fit). */
   const [misfit, setMisfit] = useState<string | null>(null);
 
@@ -120,8 +139,9 @@ export function BlocklyWorkspace({ workspaceVersion }: BlocklyWorkspaceProps) {
       return;
     }
 
+    const cellCanvas = cellRef.current;
     const workspace = Blockly.inject(blocklyRef.current, {
-      toolbox,
+      toolbox: cellCanvas?.toolbox ?? toolbox,
       renderer: "zelos",
       theme: spocklyTheme,
       trashcan: true,
@@ -180,8 +200,11 @@ export function BlocklyWorkspace({ workspaceVersion }: BlocklyWorkspaceProps) {
       // which deselects the block, and the Zwischenstand would vanish.
       if (event.type === Blockly.Events.SELECTED) {
         const { newElementId } = event as Blockly.Events.Selected;
-        if (newElementId)
+        if (newElementId) {
+          // In the journal: the Zwischenstand and explanations look for blocks in this cell.
+          setActiveWorkspace(workspace);
           useAppStore.getState().setSelectedBlockId(newElementId);
+        }
         return;
       }
       if (event.isUiEvent) {
@@ -190,7 +213,10 @@ export function BlocklyWorkspace({ workspaceVersion }: BlocklyWorkspaceProps) {
       followRename(event, workspace);
       // E.g. "übersetze den JSON-Text" moved from openSenseMap to a file: the stations table no longer fits under it.
       narrowKinds(workspace);
-      updateDerivedState(workspace);
+      if (cellCanvas) {
+        const code = generate(workspace);
+        cellCanvas.onChange(Blockly.serialization.workspaces.save(workspace), code);
+      } else updateDerivedState(workspace);
       // E.g. the map now shows another dataset: its colour column may be missing there.
       refreshFieldLabels(workspace);
       markRun(workspace);
@@ -213,14 +239,22 @@ export function BlocklyWorkspace({ workspaceVersion }: BlocklyWorkspaceProps) {
         markRun(workspace);
     });
     workspaceRef.current = workspace;
-    setActiveWorkspace(workspace);
+    if (cellCanvas) cellCanvas.onReady?.(workspace);
+    else {
+      setActiveWorkspace(workspace);
+      setMainWorkspace(workspace);
+    }
     window.addEventListener("resize", onResize);
+    // A journal cell can be made taller or shorter by dragging its corner.
+    const resized = new ResizeObserver(onResize);
+    resized.observe(blocklyRef.current);
     onResize();
 
     // The blocks come back after the reload of a language switch.
-    if (carriedState) {
+    const restored = cellCanvas ? cellCanvas.initialState : carriedState();
+    if (restored) {
       try {
-        Blockly.serialization.workspaces.load(carriedState, workspace);
+        Blockly.serialization.workspaces.load(restored, workspace);
       } catch (error) {
         console.error("[workspace] could not restore blocks", error);
       }
@@ -229,12 +263,15 @@ export function BlocklyWorkspace({ workspaceVersion }: BlocklyWorkspaceProps) {
     return () => {
       clearTimeout(hideMisfit);
       window.removeEventListener("resize", onResize);
+      resized.disconnect();
       stopQuickTooltips();
       stopLabels();
       workspace.removeChangeListener(onWorkspaceChange);
+      if (cellCanvas) cellCanvas.onReady?.(null);
+      else setMainWorkspace(null);
+      if (getActiveWorkspace() === workspace) setActiveWorkspace(null);
       workspace.dispose();
       workspaceRef.current = null;
-      setActiveWorkspace(null);
     };
   }, []);
 

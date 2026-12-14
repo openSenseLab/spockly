@@ -432,6 +432,17 @@
     min-height: 360px;
   }
 
+  /* A narrower toolbox on a phone, so the canvas keeps room for blocks (here and in the journal). */
+  .blockly-workspace .blocklyToolboxCategoryLabel {
+    font-size: 13px;
+    padding: 0 2px;
+  }
+
+  .blockly-workspace .blocklyToolboxCategory {
+    margin-left: 4px;
+    padding-right: 4px;
+  }
+
   /* Long code lines wrap on phones; indentation at the start of a line stays. */
   .python-preview {
     white-space: pre-wrap;

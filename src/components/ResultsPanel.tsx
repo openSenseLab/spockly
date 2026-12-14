@@ -1,4 +1,5 @@
 import { Callout, Card, Flex, Heading, Text } from '@radix-ui/themes'
+import type * as Blockly from 'blockly'
 
 import { emptyReason } from '../blocks/empty'
 import { lastStepOf } from '../blocks/program'
@@ -14,18 +15,18 @@ const NONE_HIDDEN: ReadonlySet<string> = new Set()
 const TABLE_ROWS = 100
 
 /** Why the dataset of this name came out empty (e.g. no stations in the area), or null if unknown. */
-function emptyReasonOf(name: string): string | null {
-  const workspace = getActiveWorkspace()
+function emptyReasonOf(name: string, canvas?: Blockly.Workspace | null): string | null {
+  const workspace = canvas ?? getActiveWorkspace()
   const last = workspace ? lastStepOf(workspace, name) : null
   const reason = last ? emptyReason(last) : true
   return reason === true ? null : reason
 }
 
-function ViewCard({ view }: { view: View }) {
+function ViewCard({ view, workspace }: { view: View; workspace?: Blockly.Workspace | null }) {
   const { table, raw, kind, title, options } = view
   // Nothing to show: said in words, with the reason, rather than an empty table or map.
   if (raw.anzahl === 0) {
-    const reason = emptyReasonOf(title)
+    const reason = emptyReasonOf(title, workspace)
     return (
       <Card size="2">
         <Flex direction="column" gap="3">
@@ -62,7 +63,8 @@ function ViewCard({ view }: { view: View }) {
 }
 
 /** What the program's "zeige …" blocks showed in the last run, in order. */
-export function ResultsPanel({ views, ran }: { views: View[]; ran: boolean }) {
+/** `workspace`: the canvas the views come from (a journal cell); the active one otherwise. */
+export function ResultsPanel({ views, ran, workspace }: { views: View[]; ran: boolean; workspace?: Blockly.Workspace | null }) {
   if (views.length === 0) {
     return (
       <Text as="p" size="2" color="gray">
@@ -73,7 +75,7 @@ export function ResultsPanel({ views, ran }: { views: View[]; ran: boolean }) {
   return (
     <Flex direction="column" gap="4">
       {views.map((view, i) => (
-        <ViewCard key={i} view={view} />
+        <ViewCard key={i} view={view} workspace={workspace} />
       ))}
     </Flex>
   )

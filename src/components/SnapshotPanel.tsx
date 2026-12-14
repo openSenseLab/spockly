@@ -1,4 +1,5 @@
 import { Box, Callout, Flex, Heading, Text } from '@radix-ui/themes'
+import type * as Blockly from 'blockly'
 
 import { emptyReason, isEmpty } from '../blocks/empty'
 import { blockText, datasetNameOf, datasetOf } from '../blocks/program'
@@ -15,10 +16,11 @@ import { DataPreview } from './DataPreview'
  * each step changes the data.
  */
 /** While a run is under way, the previous run's Zwischenstand stays, marked as being updated. */
-export function SnapshotPanel({ busy }: { busy: boolean }) {
+export function SnapshotPanel({ busy, workspace }: { busy: boolean; workspace?: Blockly.Workspace | null }) {
+  const canvas = workspace ?? getActiveWorkspace()
   const selectedId = useAppStore((state) => state.selectedBlockId)
   const snapshots = useAppStore((state) => state.snapshots)
-  const block = selectedId ? (getActiveWorkspace()?.getBlockById(selectedId) ?? null) : null
+  const block = selectedId ? (canvas?.getBlockById(selectedId) ?? null) : null
   const dataset = block ? datasetOf(block) : null
   const snapshot = selectedId ? snapshots[selectedId] : undefined
   const lastRun = useAppStore((state) => state.lastRun)
@@ -31,7 +33,7 @@ export function SnapshotPanel({ busy }: { busy: boolean }) {
   const advice = block && current ? adviceFor(block, snapshots) : null
   // The run failed at this block (and it is unchanged since), or stopped before reaching it.
   const failure = useAppStore((state) => state.failure)
-  const failedBlock = failure ? (getActiveWorkspace()?.getBlockById(failure.blockId) ?? null) : null
+  const failedBlock = failure ? (canvas?.getBlockById(failure.blockId) ?? null) : null
   const unchanged = block !== null && unchangedSinceRun(block, lastRun?.signatures ?? null, filesVersion)
   const failedHere = unchanged && failedBlock === block
   // A block after it, unchanged since: the run never got to it. (A new or changed block just needs a run.)

@@ -59,3 +59,20 @@ function analysis() {
 function views() {
   return category(t('toolbox.views'), 'view_category', blocks(VIEW_TABLE, VIEW_MAP, VIEW_SHAPES, VIEW_CHART))
 }
+
+/**
+ * The journal's cells. A data cell gets and prepares data: the whole toolbox above. An
+ * analysis cell works with the datasets of the cells above it: it takes one, works with it
+ * (changing a column first, if needed) and shows the results.
+ */
+export const dataCellToolbox = toolbox
+
+export const analysisCellToolbox = {
+  kind: 'categoryToolbox',
+  contents: [
+    category(t('toolbox.dataset'), 'dataset_category', blocks(DATASET)),
+    analysis(),
+    category(t('toolbox.general'), 'step_category', group('toolbox.group.columns', SPLIT_POSITION, CONVERT_COLUMN)),
+    views(),
+  ],
+}

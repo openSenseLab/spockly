@@ -69,8 +69,27 @@ export const datasetNameOf = (block: Blockly.Block) => String(block.getFieldValu
 /** Its name in Python, e.g. "sensoren_muenster". */
 export const pythonNameOf = (block: Blockly.Block) => toPythonName(datasetNameOf(block), 'daten')
 
-export const datasetBlocks = (workspace: Blockly.Workspace) =>
+/** The datasets on this canvas only. */
+export const ownDatasetBlocks = (workspace: Blockly.Workspace) =>
   workspace.getAllBlocks(true).filter((b) => b.type === DATASET && b.isEnabled())
+
+/**
+ * In the journal each cell has its own canvas, and runs in the same Python as the cells above:
+ * their datasets can be used here too. On the single canvas there are none.
+ */
+export type DatasetScope = {
+  /** The datasets of the cells above this canvas, top to bottom. */
+  earlier: (workspace: Blockly.Workspace) => Blockly.Block[]
+  /** In the journal a dataset is often used in a later cell: no hint that nothing shows it. */
+  journal: boolean
+}
+let scope: DatasetScope = { earlier: () => [], journal: false }
+export const setDatasetScope = (next: DatasetScope) => {
+  scope = next
+}
+
+/** The datasets this canvas can use: those above it in the journal, then its own. */
+export const datasetBlocks = (workspace: Blockly.Workspace) => [...scope.earlier(workspace), ...ownDatasetBlocks(workspace)]
 
 /** The dataset block a step sits in, or null. */
 export function datasetOf(block: Blockly.Block): Blockly.Block | null {
@@ -216,6 +235,9 @@ pythonGenerator.forBlock[DATASET] = (block, generator) => {
   const name = pythonNameOf(block)
   const steps = stepsOf(block)
   block.setWarningText(steps.length ? null : t('block.datasetEmpty', categoryNames()), 'empty')
+  // In the journal: the same name in a cell above would be replaced here, without a word.
+  const taken = scope.earlier(block.workspace).some((d) => pythonNameOf(d) === name)
+  block.setWarningText(taken ? t('block.datasetNameTaken', { name: datasetNameOf(block) }) : null, 'taken')
   let code = `# ${t('code.dataset', { name: datasetNameOf(block) })}\n`
   for (const step of steps) {
     if (!step.isEnabled()) continue
@@ -246,10 +268,10 @@ export function silentProblems(workspace: Blockly.Workspace): string[] {
       .filter((b) => b.type !== DATASET && b.isEnabled())
       .map((b) => b.getFieldValue('DATASET')),
   )
-  for (const dataset of datasetBlocks(workspace)) {
+  for (const dataset of ownDatasetBlocks(workspace)) {
     const name = datasetNameOf(dataset)
     if (!stepsOf(dataset).length) hints.push(t('hint.datasetEmpty', { name, ...categoryNames() }))
-    else if (!named.has(name)) hints.push(t('hint.notShown', { name, ...categoryNames() }))
+    else if (!named.has(name) && !scope.journal) hints.push(t('hint.notShown', { name, ...categoryNames() }))
   }
   return hints
 }
