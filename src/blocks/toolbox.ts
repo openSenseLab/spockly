@@ -1,4 +1,5 @@
 import { t } from '../i18n'
+import { COMPUTE, FILTER, SORT, SUMMARISE, SUMMARISE_TIME, TAKE } from './analysis'
 import { LOAD_FILE } from './files'
 import { OSEM_FETCH, OSEM_MEASUREMENTS, OSEM_TABLE } from './osem'
 import { DATASET } from './program'
@@ -41,6 +42,20 @@ export const toolbox = {
       ...group('toolbox.group.table', JSON_TABLE, GEOJSON_TABLE),
       ...group('toolbox.group.columns', SPLIT_POSITION, CONVERT_COLUMN),
     ]),
-    category(t('toolbox.views'), 'view_category', blocks(VIEW_TABLE, VIEW_MAP, VIEW_SHAPES, VIEW_CHART)),
+    analysis(),
+    views(),
   ],
+}
+
+/** Working with a ready table: take a dataset, keep some rows and sort them, calculate. */
+function analysis() {
+  return category(t('toolbox.analysis'), 'analysis_category', [
+    ...group('toolbox.group.take', TAKE),
+    ...group('toolbox.group.rows', FILTER, SORT),
+    ...group('toolbox.group.calculate', COMPUTE, SUMMARISE, SUMMARISE_TIME),
+  ])
+}
+
+function views() {
+  return category(t('toolbox.views'), 'view_category', blocks(VIEW_TABLE, VIEW_MAP, VIEW_SHAPES, VIEW_CHART))
 }

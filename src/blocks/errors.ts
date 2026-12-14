@@ -17,6 +17,8 @@ import type { Snapshot } from '../core/fromPython'
 import { isGeometry } from '../core/geometry'
 import { t } from '../i18n'
 import { blocksInRunOrder, categoryNames, datasetBlocks, datasetNameOf, datasetOf, isView, lastStepOf, stepBefore, stepsOf } from './program'
+import { ANALYSIS_BLOCKS, COMPUTE, DAY, FILTER, SUMMARISE, SUMMARISE_TIME, TAKE, takenDataset } from './analysis'
+import { isDateType, isNumberType } from './fields'
 import { LOAD_FILE } from './files'
 import { OSEM_FETCH, OSEM_MEASUREMENTS, OSEM_TABLE } from './osem'
 import { GEOJSON_TABLE, READ_JSON, SPLIT_POSITION, TRANSLATE_CSV } from './steps'
@@ -36,9 +38,17 @@ export const say = (key: string, vars: Record<string, string> = {}) => t(key, { 
 /** Where a dataset's data comes from, as far as it matters for the next block. */
 export type Source = 'osem' | 'csv' | 'geojson' | 'json' | 'unknown'
 
-export function sourceOf(dataset: Blockly.Block | null | undefined): Source {
+export function sourceOf(dataset: Blockly.Block | null | undefined, depth = 0): Source {
   const first = dataset ? stepsOf(dataset)[0] : undefined
   if (first?.type === OSEM_FETCH) return 'osem'
+  // A copy of another dataset comes from where that one comes from.
+  if (first?.type === TAKE && dataset && depth < 5) {
+    const taken = String(first.getFieldValue('DATASET') ?? '')
+    return sourceOf(
+      datasetBlocks(dataset.workspace).find((d) => d !== dataset && datasetNameOf(d) === taken),
+      depth + 1,
+    )
+  }
   // A web address: an example's known kind, or a guess from its ending ("….csv", "format=json").
   if (first?.type === LOAD_URL) return guessKind(String(first.getFieldValue('URL') ?? '')) ?? 'unknown'
   if (first?.type !== LOAD_FILE) return 'unknown'
@@ -163,5 +173,60 @@ function explainStep(failed: Blockly.Block, message: string, name: string, data:
   // Translated JSON, but without "features" with shapes: a plain list, say. (Still text: explainKind says so.)
   if (failed.type === GEOJSON_TABLE && data?.art === 'json') return say('error.notGeojson', { name })
   if (failed.type === SPLIT_POSITION && /accessor|not subscriptable/.test(message)) return say('error.kind.noLists', { name })
-  return null
+  return explainAnalysis(failed, message, name, data)
+}
+
+/** The analysis blocks: a dataset taken that isn't a table, or a column of text where numbers or dates are needed. */
+function explainAnalysis(failed: Blockly.Block, message: string, name: string, data: Snapshot | undefined): string | null {
+  if (failed.type === TAKE) {
+    // No such dataset, itself, or one made further down: the block's own warning says which.
+    const { problem } = takenDataset(failed)
+    if (problem) return problem
+    if (/has no attribute 'copy'/.test(message)) return say('error.analysis.takeNotTable', { name: String(failed.getFieldValue('DATASET') ?? '') })
+    return null
+  }
+  if (!ANALYSIS_BLOCKS.includes(failed.type) || data?.art !== 'tabelle') return null
+  // A missing column: explainKind says which (its KeyError names it).
+  if (/KeyError/.test(message) || !/TypeError|ValueError|AttributeError/.test(message)) return null
+  const kind = (column: string): 'number' | 'date' | 'text' | null => {
+    if (!data.spalten.includes(column)) return null
+    const dtype = data.typen[column] ?? 'object'
+    return isNumberType(dtype) ? 'number' : isDateType(dtype) ? 'date' : 'text'
+  }
+  const field = (key: string) => String(failed.getFieldValue(key) ?? '').trim()
+  const column = field('COLUMN')
+  const words = { name, column }
+  // Text that only looks like numbers (openSenseMap sends "12.5"): Python can't calculate with it yet.
+  // Real words ("Temperatur") never become numbers: then another column is the answer.
+  const textNotNumber = (col: string) => {
+    const i = data.spalten.indexOf(col)
+    const filled = data.zeilen.map((row) => row[i]).filter((v) => v !== null && v !== undefined && String(v).trim() !== '')
+    const words = filled.find((v) => !/^\s*-?\d+([.,]\d+)?\s*$/.test(String(v)))
+    if (words === undefined) return say('error.analysis.textNotNumber', { name, column: col })
+    return say('error.analysis.wordsNotNumber', { name, column: col, example: String(words).slice(0, 40) })
+  }
+  if (failed.type === FILTER) {
+    const value = field('VALUE')
+    const wants = DAY.test(value) ? 'date' : /^-?\d+([.,]\d+)?$/.test(value) ? 'number' : 'text'
+    const has = kind(column)
+    if (has === 'text' && wants === 'number') return textNotNumber(column)
+    if (has === 'text' && wants === 'date') return say('error.analysis.textNotDate', words)
+    if (has === 'number' && wants !== 'number') return say('error.analysis.valueNotNumber', { ...words, value })
+    if (has === 'date' && wants !== 'date') return say('error.analysis.valueNotDate', { ...words, value })
+  }
+  if (failed.type === COMPUTE) {
+    if (kind(column) === 'text') return textNotNumber(column)
+    const by = field('BY')
+    if (kind(by) === 'text') return textNotNumber(by)
+    if (kind(column) === 'date' || kind(by) === 'date') return say('error.analysis.dateMath', words)
+  }
+  if (failed.type === SUMMARISE && kind(column) !== 'number') return textNotNumber(column)
+  if (failed.type === SUMMARISE_TIME) {
+    // The time must be dates to find their hour, day …: text that looks like dates isn't yet.
+    const time = field('TIME')
+    if (kind(time) === 'text') return say('error.analysis.textNotDate', { name, column: time })
+    if (kind(time) === 'number') return say('error.analysis.timeNotDate', { name, column: time })
+    if (field('HOW') !== 'count' && kind(column) !== 'number') return textNotNumber(column)
+  }
+  return kind(column) ? say('error.analysis.kinds', words) : null
 }

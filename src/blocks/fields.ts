@@ -22,8 +22,8 @@ class FieldKeptDropdown extends Blockly.FieldDropdown {
     initial = '',
     /** An option that is always there, at the end, e.g. "no column". */
     always?: [label: string, value: string],
-    /** Whether the list is known for sure, so a kept value not in it is missing (not just not loaded yet). */
-    known: (block: Blockly.Block | null) => boolean = () => false,
+    /** Whether a kept value not in the list is surely missing (not just not loaded yet, nor only unfitting here). */
+    missing: (block: Blockly.Block | null, value: string) => boolean = () => false,
   ) {
     super(function (this: Blockly.FieldDropdown): Blockly.MenuOption[] {
       const field = this as FieldKeptDropdown
@@ -31,7 +31,7 @@ class FieldKeptDropdown extends Blockly.FieldDropdown {
       const names = choices(block)
       const options: Blockly.MenuOption[] = names.map((name) => [name, name])
       if (field.kept && !names.includes(field.kept) && field.kept !== always?.[1]) {
-        options.push([known(block) ? t('field.missing', { name: field.kept }) : field.kept, field.kept])
+        options.push([missing(block, field.kept) ? t('field.missing', { name: field.kept }) : field.kept, field.kept])
       }
       if (always) options.push(always)
       return options.length ? options : [[empty(field.getSourceBlock()), '']]
@@ -70,8 +70,15 @@ export function refreshFieldLabels(workspace: Blockly.Workspace) {
   }
 }
 
-/** A column list is known once the data before the block was a table in a run. */
-const columnsKnown = (block: Blockly.Block | null) => columnsFor(block).length > 0
+/**
+ * A column is missing when the data before the block was a table in a run and has no such
+ * column. One that is there but not offered (e.g. a single station left for „eine Linie je …“)
+ * isn't missing.
+ */
+const columnMissing = (block: Blockly.Block | null, value: string) => {
+  const all = columnsFor(block)
+  return all.length > 0 && !all.includes(value)
+}
 
 /** All dataset names on the canvas, in order. */
 const datasetNames = (block: Blockly.Block | null) =>
@@ -118,7 +125,7 @@ export const shapeColumnsFor = (block: Blockly.Block | null) =>
   columnsWhere(block, (_, filled) => filled.length > 0 && filled.every(isGeometry))
 
 /** Numbers as pandas keeps them, as in core/fromPython. Text like "12.5" isn't one until „mach aus … eine Zahl“. */
-const isNumberType = (dtype: string) => /^(u?int|float|Int|UInt|Float)/.test(dtype)
+export const isNumberType = (dtype: string) => /^(u?int|float|Int|UInt|Float)/.test(dtype)
 
 /**
  * The map colours by numbers only: the number columns, without the two that
@@ -137,12 +144,12 @@ export class FieldDataset extends FieldKeptDropdown {
 
 export class FieldColumn extends FieldKeptDropdown {
   static fromJson(options: Blockly.FieldDropdownFromJsonConfig & { value?: string }) {
-    return new FieldColumn(columnsFor, () => t('field.runFirst'), options.value, undefined, columnsKnown)
+    return new FieldColumn(columnsFor, () => t('field.runFirst'), options.value, undefined, columnMissing)
   }
 }
 
 /** Dates as pandas keeps them. Text like "2026-05-03T10:00" isn't one until „mach aus … ein Datum“. */
-const isDateType = (dtype: string) => /^datetime64/.test(dtype)
+export const isDateType = (dtype: string) => /^datetime64/.test(dtype)
 
 /** The time chart's time: date columns. */
 export const timeColumnsFor = (block: Blockly.Block | null) => columnsWhere(block, isDateType)
@@ -181,10 +188,10 @@ export function groupColumnsFor(block: Blockly.Block | null): string[] {
  * A column dropdown that offers only the columns `choices` lets through.
  * Ran, and a table, but nothing fits: it says so (`none`), not "run first".
  */
-const columnField = (choices: (block: Blockly.Block | null) => string[], none: string, always?: [string, string]) =>
+export const columnField = (choices: (block: Blockly.Block | null) => string[], none: string, always?: [string, string]) =>
   class extends FieldKeptDropdown {
     static fromJson(options: Blockly.FieldDropdownFromJsonConfig & { value?: string }) {
-      return new this(choices, (block) => (columnsFor(block).length ? t(none) : t('field.runFirst')), options.value, always, columnsKnown)
+      return new this(choices, (block) => (columnsFor(block).length ? t(none) : t('field.runFirst')), options.value, always, columnMissing)
     }
   }
 

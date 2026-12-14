@@ -12,6 +12,7 @@ import type * as Blockly from 'blockly'
 import type { Snapshot } from '../core/fromPython'
 import { say, sourceOf } from './errors'
 import { datasetNameOf, datasetOf, stepBefore } from './program'
+import { SUMMARISE, SUMMARISE_TIME } from './analysis'
 import { JSON_TABLE } from './steps'
 import { VIEW_CHART } from './views'
 
@@ -23,6 +24,7 @@ export interface Advice {
 /** Advice for one block after the last run, or null: only for blocks that ran. */
 export function adviceFor(block: Blockly.Block, snapshots: Record<string, Snapshot>): string | null {
   if (block.type === VIEW_CHART) return mixedQuantities(block, snapshots[block.id])
+  if ((block.type === SUMMARISE || block.type === SUMMARISE_TIME) && snapshots[block.id]) return summaryMixes(block, snapshots)
   if (block.type !== JSON_TABLE || !snapshots[block.id]) return null
   const before = stepBefore(block)
   const data = before ? snapshots[before.id] : undefined
@@ -61,6 +63,36 @@ function mixedQuantities(block: Blockly.Block, snapshot: Snapshot | undefined): 
     column: String(block.getFieldValue('GROUP') ?? ''),
     quantities: shown.join(', ') + (names.length > 4 ? ', …' : ''),
     example: names[0],
+  })
+}
+
+/** A column of units (sensor_unit), and one that names what is measured (sensor_title), as spockly.py's messgroessen reads them. */
+const UNIT = /(^|[_.])(unit|einheit)$/i
+const QUANTITY = /(^|[_.])(title|titel|unit|einheit|phenomenon|sensortype|messgroesse|messgröße)$/i
+
+/**
+ * „fasse zusammen: den Mittelwert von value je station_name“ over all of a station's sensors
+ * adds PM10, temperature and humidity together. The data before the block tells: a column of
+ * units (or of what is measured) with more than one value in all rows, and no "je" that
+ * separates them. Counting rows is fine; a sum or mean is not.
+ */
+function summaryMixes(block: Blockly.Block, snapshots: Record<string, Snapshot>): string | null {
+  if (block.getFieldValue('HOW') === 'count') return null
+  const before = stepBefore(block)
+  const data = before ? snapshots[before.id] : undefined
+  if (data?.art !== 'tabelle') return null
+  const group = String(block.getFieldValue('GROUP') ?? '')
+  if (QUANTITY.test(group)) return null
+  const several = (column: string) => (data.verschieden?.[column] ?? 0) > 1
+  const source = data.spalten.find((c) => UNIT.test(c) && several(c)) ?? data.spalten.find((c) => QUANTITY.test(c) && several(c))
+  if (!source) return null
+  // Examples from the first rows (all of them are counted by Python, only these are known here).
+  const i = data.spalten.indexOf(source)
+  const values = [...new Set(data.zeilen.map((row) => row[i]).filter((v) => v !== null && v !== undefined).map(String))]
+  return say('advice.summaryMixes', {
+    source,
+    quantities: values.slice(0, 4).join(', ') + (values.length > 4 || (data.verschieden?.[source] ?? 0) > values.length ? ', …' : ''),
+    example: values[0] ?? '…',
   })
 }
 

@@ -6,6 +6,7 @@
 import * as Blockly from 'blockly'
 
 import { t } from '../i18n'
+import { TAKE } from './analysis'
 import { LOAD_FILE } from './files'
 import { OSEM_FETCH, OSEM_MEASUREMENTS } from './osem'
 import { blockText, categoryNames, DATA, DATASET, type DataKind, isStep, kindOf, PROGRAM } from './program'
@@ -40,6 +41,7 @@ export function whyNotFit(upper: Blockly.Connection, lower: Blockly.Block): stri
   if (taken.includes('start') && lower.type === OSEM_MEASUREMENTS) {
     return t('fit.measurements', { ...words, rows: String(lower.getFieldValue('DATASET') ?? ''), dataset: t('toolbox.dataset') })
   }
+  if (taken.includes('start') && lower.type === TAKE) return t('fit.take', { ...words, dataset: t('toolbox.dataset') })
   if (taken.includes('start')) return t('fit.source', words)
   if (is('text')) return t('fit.text', words)
   if (taken.includes('text')) return t('fit.translated', words)

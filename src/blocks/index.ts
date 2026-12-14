@@ -6,6 +6,7 @@ import './files'
 import './web'
 import './steps'
 import './views'
+import './analysis'
 
 export { generate, openEmptyDatasetWarning } from './program'
 export { followRename } from './rename'

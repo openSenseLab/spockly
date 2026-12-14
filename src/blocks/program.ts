@@ -172,6 +172,16 @@ export function variableFor(block: Blockly.Block): string | null {
   return dataset ? pythonNameOf(dataset) : null
 }
 
+/**
+ * Code only for the run, not in the Python students see: e.g. a hint when a filter leaves no
+ * rows. Its imports are added only then, too.
+ */
+export function whileRunning(code: string, ...imports: string[]): string {
+  if (!tracing) return ''
+  needs(pythonGenerator, ...imports)
+  return code
+}
+
 /** Imports go to the top of the program once, however many blocks need them. */
 export function needs(generator: PythonGenerator, ...imports: string[]) {
   // Blockly's own way for imports (finish() puts them first); the field is protected in its types only.

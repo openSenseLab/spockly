@@ -44,6 +44,23 @@ def in_teile(wert):
     return [_zahl_oder_text(teil.strip()) for teil in teile]
 
 
+def zeitabschnitt(zeit, je):
+    """Jede Zeit als Anfang ihres Abschnitts, für „fasse zusammen: … je Tag in …“.
+
+    je: "stunde" (10:47 → 10:00), "tag" (→ 00:00 Uhr), "woche" (→ Montag) oder
+    "monat" (→ der 1.). Zeilen mit demselben Anfang fallen dann in eine Gruppe.
+    Die Zeiten sind in UTC, wie bei „mach aus … ein Datum“.
+    """
+    tag = zeit.dt.floor("D")
+    if je == "stunde":
+        return zeit.dt.floor("h")
+    if je == "woche":
+        return tag - pd.to_timedelta(tag.dt.weekday, unit="D")
+    if je == "monat":
+        return tag - pd.to_timedelta(tag.dt.day - 1, unit="D")
+    return tag
+
+
 def liste_in(daten):
     """Die Liste in übersetzten JSON-Daten, aus der „mache eine Tabelle aus der Liste“ die Zeilen macht.
 
