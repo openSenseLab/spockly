@@ -1,3 +1,4 @@
+import { reachable } from "../core/osemAccess";
 import {
   loadPyodide,
   version as pyodideVersion,
@@ -78,13 +79,14 @@ let currentRunId = 0;
 const CACHE_OPEN_URL = `
 import io
 import pyodide.http as _http
+import spockly_app
 
 _antworten = {}
 _open_url = _http.open_url
 
 def _open_url_gemerkt(url):
     if url not in _antworten:
-        _antworten[url] = _open_url(url).read()
+        _antworten[url] = _open_url(spockly_app.erreichbar(url)).read()
     return io.StringIO(_antworten[url])
 
 _http.open_url = _open_url_gemerkt
@@ -93,6 +95,7 @@ _http.open_url = _open_url_gemerkt
 const setUp = async (pyodide: PyodideInterface) => {
   // spockly.py's "zeige …" functions hand their tables to the app through this module.
   pyodide.registerJsModule("spockly_app", {
+    erreichbar: (url: string) => reachable(url),
     zeige: (kind: string, title: string, data: string, options: string) =>
       workerScope.postMessage({ type: "view", runId: currentRunId, kind, title, data, options }),
     merke: (block: string, data: string) =>

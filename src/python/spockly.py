@@ -58,6 +58,23 @@ def liste_in(daten):
     return daten
 
 
+def letzte_messung(station):
+    """Wann eine Station der openSenseMap zuletzt gemessen hat: die neueste Messung ihrer Sensoren.
+
+    Ihre eigene Angabe dazu (lastMeasurementAt) bleibt in der neuen openSenseMap oft stehen.
+    """
+    zeiten = [(sensor.get("lastMeasurement") or {}).get("createdAt") for sensor in station.get("sensors") or []]
+    return max((zeit for zeit in zeiten if zeit), default=None)
+
+
+def messwerte_aus(antwort):
+    """Die Messungen eines Sensors der openSenseMap als Tabelle: wann (createdAt, als Text) und welcher Wert (value)."""
+    tabelle = pd.DataFrame(antwort, columns=["time", "value"]).rename(columns={"time": "createdAt"})
+    zeiten = pd.to_datetime(tabelle["createdAt"], format="ISO8601", utc=True)
+    tabelle["createdAt"] = [zeit.isoformat(timespec="milliseconds").replace("+00:00", "Z") for zeit in zeiten]
+    return tabelle
+
+
 def _zahl_oder_text(teil):
     try:
         return float(teil.replace(",", "."))

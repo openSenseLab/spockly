@@ -419,6 +419,7 @@ export const de = {
   'hint.notShown': 'Der Datensatz „{name}“ ist fertig, aber kein Block zeigt ihn. Setz einen Block aus „{views}“ darunter, z. B. „zeige {name} als Tabelle“. Oder klick auf einen Block im Datensatz und schau im Tab „Zwischenstand“.',
   'hint.osem.noRows': '0 Messwerte: „{dataset}“ hat hier keine Zeilen mehr. Klick auf die Schritte davor und schau im Zwischenstand, wo die Zeilen verloren gehen.',
   'hint.osem.noStations': 'In diesem Gebiet hat die openSenseMap keine Stationen. Nimm ein größeres oder ein anderes Gebiet.',
+  'hint.osem.maxStations': 'Die openSenseMap schickt höchstens {max} Stationen auf einmal. In diesem Gebiet gibt es vermutlich mehr: Nimm ein kleineres Gebiet, oder hole bestimmte Stationen mit ihrer ID.',
   'hint.osem.noStationsOutdoor': 'In diesem Gebiet hat die openSenseMap keine Stationen im Freien. Nimm ein größeres oder ein anderes Gebiet, oder nimm den Haken bei „nur Stationen im Freien“ weg.',
   'hint.osem.noActive': '0 Messwerte: Keine Station in „{dataset}“ hat im Zeitraum „{period}“ gemessen. Viele Stationen auf der openSenseMap sind nicht mehr aktiv. Probier ein anderes Gebiet oder einen längeren Zeitraum.',
   'hint.osem.noMeasurements': '0 Messwerte: Die Stationen in „{dataset}“ haben im Zeitraum „{period}“ gemessen, aber diese Sensoren haben nichts geschickt. Probier einen anderen Zeitraum oder ein anderes Gebiet.',

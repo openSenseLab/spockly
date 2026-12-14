@@ -53,13 +53,13 @@ describe('fetching stations: one or more by their ID, or an area, in one block',
 
   it('fetches the stations in an area: a preset, only outdoor ones if ticked, or a rectangle typed in', () => {
     expect(generate(workspaceWith([byArea({ PRESET: 'muenster-mitte', OUTDOOR: true })])).shown).toContain(
-      'station = open_url("https://api.opensensemap.org/boxes?bbox=7.5897085%2C51.9205942%2C7.6647924%2C51.989764&format=json&exposure=outdoor").read()',
+      'gefunden = json.load(open_url("https://api.opensensemap.org/boxes?bbox=7.5897085%2C51.9205942%2C7.6647924%2C51.989764&format=json&limit=20"))',
     )
     // Pasted from a bounding box finder, as it gives it.
     const own = byArea({ PRESET: 'custom', BBOX: '-105.342407,39.351290,-104.392090,39.972911', OUTDOOR: false })
     const { shown } = generate(workspaceWith([own]))
     expect(shown).toContain(
-      'station = open_url("https://api.opensensemap.org/boxes?bbox=-105.342407%2C39.35129%2C-104.39209%2C39.972911&format=json").read()',
+      'gefunden = json.load(open_url("https://api.opensensemap.org/boxes?bbox=-105.342407%2C39.35129%2C-104.39209%2C39.972911&format=json&limit=20"))',
     )
     expect(shown).not.toContain('station_id')
   })
@@ -134,7 +134,7 @@ describe('fetching stations: one or more by their ID, or an area, in one block',
 
   it('leaves out an ID openSenseMap doesn\'t know, and says so in the results', () => {
     const { run } = generate(workspaceWith([byIds(ID)]))
-    expect(run).toContain('    if antwort.get("code") == "NotFound":\n')
+    expect(run).toContain('    if antwort.get("code") == "Not Found":\n')
     expect(run).toContain('hinweis(f"Die openSenseMap kennt keine Station mit der ID „{station_id}“: Sie fehlt darum in den Daten.')
   })
 })

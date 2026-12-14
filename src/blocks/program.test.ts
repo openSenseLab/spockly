@@ -53,7 +53,7 @@ describe('generate', () => {
   it('writes one Python step per block, on the dataset named on the block', () => {
     expect(shown).toContain('# Datensatz „Sensoren“\n')
     expect(shown).toContain(
-      'sensoren = open_url("https://api.opensensemap.org/boxes?bbox=7.5897085%2C51.9205942%2C7.6647924%2C51.989764&format=json&exposure=outdoor").read()',
+      'gefunden = json.load(open_url("https://api.opensensemap.org/boxes?bbox=7.5897085%2C51.9205942%2C7.6647924%2C51.989764&format=json&limit=20"))',
     )
     expect(shown).toContain('sensoren = json.loads(sensoren)')
     expect(shown).toContain('sensoren = pd.json_normalize(sensoren, record_path="sensors", record_prefix="sensor_",')

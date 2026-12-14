@@ -416,6 +416,7 @@ export const en: Record<keyof typeof de, string> = {
   'hint.notShown': 'The dataset "{name}" is ready, but no block shows it. Put a block from "{views}" below it, e.g. "show {name} as a table". Or click a block inside the dataset and look at the "Step by step" tab.',
   'hint.osem.noRows': '0 measurements: "{dataset}" has no rows left here. Click the steps before and look at their intermediate results to see where the rows get lost.',
   'hint.osem.noStations': 'openSenseMap has no stations in this area. Take a bigger or another area.',
+  'hint.osem.maxStations': 'openSenseMap sends at most {max} stations at once. This area probably has more: take a smaller area, or fetch certain stations by their ID.',
   'hint.osem.noStationsOutdoor': 'openSenseMap has no outdoor stations in this area. Take a bigger or another area, or untick "outdoor stations only".',
   'hint.osem.noActive': '0 measurements: no station in "{dataset}" measured in the period "{period}". Many stations on openSenseMap are no longer active. Try another area or a longer period.',
   'hint.osem.noMeasurements': '0 measurements: the stations in "{dataset}" measured in the period "{period}", but these sensors sent nothing. Try another period or another area.',

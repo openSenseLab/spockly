@@ -9,13 +9,14 @@
 import * as Blockly from 'blockly'
 import { pythonGenerator } from 'blockly/python'
 
+import { OSEM_API, reachable } from '../core/osemAccess'
 import { formatDate, formatNumber, lang, pick, t } from '../i18n'
 import './fields'
 import { AREA_PRESETS, areaPreset, type Bbox, bboxText, CUSTOM_PERIOD, parseBbox, daysAgo, daysBetween, parseDay, PERIODS, rowsFor, type PeriodId } from './osem/presets'
 import { categoryNames, datasetBlocks, datasetNameOf, datasetOf, needs, pythonNameOf, SOURCES, stepBefore, stepShape, stepsOf, variableFor } from './program'
 import { COORDINATES_COLUMN as COORDINATES } from './steps'
 
-export const OSEM_API = 'https://api.opensensemap.org'
+export { OSEM_API }
 
 /** Fetches stations: one or more by their ID, or all in an area. */
 export const OSEM_FETCH = 'osem_fetch'
@@ -94,16 +95,19 @@ export const DEFAULT_BOX = '625c512a18aca4001cadae87'
 const OFFLINE_AFTER_MS = 24 * 60 * 60 * 1000
 
 /** What openSenseMap says about a station, or null if it knows no such ID. */
-export type BoxAnswer = { name?: string; lastMeasurementAt?: string | null } | null
+export type BoxAnswer = { name?: string; lastMeasurementAt?: string | null; sensors?: { lastMeasurement?: { createdAt?: string } | null }[] } | null
 
 /** The line under the block: does the station measure, and if not, since when not. Offline also gets a warning. */
 export function boxStatus(answer: BoxAnswer, now = Date.now()): { text: string; warning: string | null } {
   if (!answer) return { text: t('block.osemBox.status.notFound'), warning: null }
   const name = answer.name ?? ''
-  const last = answer.lastMeasurementAt ? Date.parse(answer.lastMeasurementAt) : NaN
+  // The newest of its sensors: the station's own lastMeasurementAt often stands still since openSenseMap's new version.
+  const times = (answer.sensors ?? []).map((sensor) => sensor.lastMeasurement?.createdAt ?? '')
+  const newest = times.sort().at(-1) || answer.lastMeasurementAt
+  const last = newest ? Date.parse(newest) : NaN
   if (Number.isNaN(last)) return { text: t('block.osemBox.status.never', { name }), warning: t('block.osemBox.offline.never', { name }) }
   if (now - last <= OFFLINE_AFTER_MS) return { text: t('block.osemBox.status.online', { name }), warning: null }
-  const date = formatDate(answer.lastMeasurementAt!.slice(0, 10))
+  const date = formatDate(newest!.slice(0, 10))
   return { text: t('block.osemBox.status.offline', { name, date }), warning: t('block.osemBox.offline', { name, date }) }
 }
 
@@ -114,7 +118,7 @@ function askBox(id: string): Promise<BoxAnswer | undefined> {
   const cached = answers.get(id)
   if (cached && Date.now() - cached.at < 5 * 60 * 1000) return cached.answer
   // undefined: no answer at all (offline?), then the block says nothing.
-  const answer = fetch(`${OSEM_API}/boxes/${id}?format=json`)
+  const answer = fetch(reachable(`${OSEM_API}/boxes/${id}?format=json`))
     .then(async (response) => (response.status === 404 ? null : response.ok ? ((await response.json()) as BoxAnswer) : undefined))
     .catch(() => undefined)
   answers.set(id, { at: Date.now(), answer })
@@ -393,10 +397,12 @@ Blockly.common.defineBlocksWithJsonArray([
   },
 ])
 
-/** The address that lists the stations in a rectangle [west, south, east, north] (only outdoor ones if asked). */
-export function boxesUrl(bbox: readonly number[], outdoor: boolean): string {
-  const query = new URLSearchParams({ bbox: bbox.join(','), format: 'json' })
-  if (outdoor) query.set('exposure', 'outdoor')
+/** openSenseMap lists at most so many stations of an area (5 if not asked for more; more is an error). */
+export const OSEM_MAX_STATIONS = 20
+
+/** The address that lists the stations in a rectangle [west, south, east, north]. */
+export function boxesUrl(bbox: readonly number[]): string {
+  const query = new URLSearchParams({ bbox: bbox.join(','), format: 'json', limit: String(OSEM_MAX_STATIONS) })
   return `${OSEM_API}/boxes?${query}`
 }
 
@@ -416,7 +422,7 @@ function stationIds(block: FetchBlock, byId: boolean): string[] {
 function areaUrl(block: Blockly.Block, byArea: boolean): string | null {
   const { bbox, warning } = bboxMeaning(String(block.getFieldValue('BBOX') ?? ''))
   block.setWarningText(byArea ? warning : null, 'bbox')
-  return byArea && bbox ? boxesUrl(bbox, block.getFieldValue('OUTDOOR') === 'TRUE') : null
+  return byArea && bbox ? boxesUrl(bbox) : null
 }
 
 /**
@@ -431,21 +437,38 @@ pythonGenerator.forBlock[OSEM_FETCH] = (block, generator) => {
   const url = areaUrl(block, byArea)
   const name = variableFor(block)
   if (!name || (byArea ? !url : !ids.length)) return ''
-  needs(generator, 'from pyodide.http import open_url')
+  needs(generator, 'import json', 'from pyodide.http import open_url', 'from spockly import hinweis', 'from spockly import letzte_messung')
+  const asText = `${name} = json.dumps(${name})  # ${t('code.osemFetch.asText')}\n`
+  // The list has no sensors, so each station is asked on its own; and it can't be asked for outdoor stations only.
   // An area without stations is an empty list: the Zwischenstand and the results say so, and why (blocks/empty).
-  if (url) return `${name} = open_url(${JSON.stringify(url)}).read()\n`
-  needs(generator, 'import json', 'from spockly import hinweis')
+  if (url) {
+    const outdoor = block.getFieldValue('OUTDOOR') === 'TRUE'
+    return (
+      `gefunden = json.load(open_url(${JSON.stringify(url)}))\n` +
+      `if len(gefunden) >= ${OSEM_MAX_STATIONS}:\n` +
+      `    hinweis(${JSON.stringify(t('hint.osem.maxStations', { max: OSEM_MAX_STATIONS }))})\n` +
+      (outdoor ? `gefunden = [eintrag for eintrag in gefunden if eintrag["exposure"] == "outdoor"]\n` : '') +
+      `# ${t('code.osemFetch.collect')}\n` +
+      `${name} = []\n` +
+      `for eintrag in gefunden:\n` +
+      `    antwort = json.load(open_url(f"${OSEM_API}/boxes/{eintrag['id']}?format=json"))\n` +
+      `    antwort["lastMeasurementAt"] = letzte_messung(antwort)\n` +
+      `    ${name}.append(antwort)\n` +
+      asText
+    )
+  }
   const unknown = t('hint.osem.noBox', { id: '{station_id}' })
   return (
     `# ${t('code.osemFetch.collect')}\n` +
     `${name} = []\n` +
     `for station_id in ${JSON.stringify(ids)}:\n` +
     `    antwort = json.load(open_url(f"${OSEM_API}/boxes/{station_id}?format=json"))\n` +
-    `    if antwort.get("code") == "NotFound":\n` +
+    `    if antwort.get("code") == "Not Found":\n` +
     `        hinweis(f${JSON.stringify(unknown)})\n` +
     `    else:\n` +
+    `        antwort["lastMeasurementAt"] = letzte_messung(antwort)\n` +
     `        ${name}.append(antwort)\n` +
-    `${name} = json.dumps(${name})  # ${t('code.osemFetch.asText')}\n`
+    asText
   )
 }
 
@@ -507,6 +530,7 @@ pythonGenerator.forBlock[OSEM_MEASUREMENTS] = (block, generator) => {
     'from datetime import datetime, timedelta, timezone',
     'from pyodide.http import open_url',
     'from spockly import hinweis',
+    'from spockly import messwerte_aus',
   )
   // Under a table: the rows above, in its own dataset. At the top: the dataset it names.
   const own = stepBefore(block) ? datasetOf(block) : null
@@ -547,7 +571,7 @@ pythonGenerator.forBlock[OSEM_MEASUREMENTS] = (block, generator) => {
     `for _, zeile in aktiv.head(${words.max}).iterrows():\n` +
     `    url = (f"${OSEM_API}/boxes/{zeile['station_id']}/data/{zeile['sensor_id']}"\n` +
     `           f"?from-date={von:%Y-%m-%dT%H:%M:%SZ}&to-date={bis:%Y-%m-%dT%H:%M:%SZ}&format=json")\n` +
-    `    teil = pd.DataFrame(json.load(open_url(url)))\n` +
+    `    teil = messwerte_aus(json.load(open_url(url)))\n` +
     `    for spalte, wert in zeile.items():  # jede Messung bekommt die Angaben ihrer Zeile\n` +
     `        if not isinstance(wert, list):\n` +
     `            teil[spalte] = wert\n` +
