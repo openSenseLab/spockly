@@ -4,6 +4,7 @@
  * files are not in it (they stay on the student's computer).
  */
 import { t } from '../i18n'
+import { cleanJournal } from './share'
 import { useJournalStore, type Journal } from './store'
 
 const FORMAT = 'spockly-journal'
@@ -29,24 +30,14 @@ export function exportJournal(journal: Journal) {
   useJournalStore.getState().markShared()
 }
 
-const isJournal = (value: unknown): value is Journal => {
-  const journal = value as Journal | null
-  return Boolean(journal && typeof journal.title === 'string' && Array.isArray(journal.cells))
-}
-
 export async function importJournal(file: File) {
   try {
     const parsed = JSON.parse(await file.text()) as { format?: string; journal?: unknown }
-    if (parsed.format !== FORMAT || !isJournal(parsed.journal)) throw new Error('not a journal')
+    // Only what a journal has (a file may be old, hand-edited or from someone else).
+    const journal = parsed.format === FORMAT ? cleanJournal(parsed.journal) : null
+    if (!journal) throw new Error('not a journal')
     if (!window.confirm(t('journal.importConfirm'))) return
-    const journal = parsed.journal
-    // A file from an older or hand-edited journal may lack these.
-    useJournalStore.getState().replaceJournal({
-      ...journal,
-      author: journal.author ?? '',
-      inspected: Array.isArray(journal.inspected) ? journal.inspected : [],
-      shared: false,
-    })
+    useJournalStore.getState().replaceJournal(journal)
   } catch {
     window.alert(t('journal.importFailed', { name: file.name }))
   }

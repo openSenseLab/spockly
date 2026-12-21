@@ -5,13 +5,15 @@
  * top to bottom, so a dataset made in one cell can be used in the cells below it.
  *
  * The journal keeps itself in the browser (localStorage). Results are not kept: after a
- * reload, cells are run again.
+ * reload, cells are run again. A journal opened from a shared link is kept only while the page is
+ * open: the reader's own journal stays as it is.
  */
 import { create } from 'zustand'
 import { createJSONStorage, persist } from 'zustand/middleware'
 
 import type { View } from '../core/fromPython'
 import { t } from '../i18n'
+import { isSharedLink } from './share'
 
 export type TextCell = { id: string; type: 'text'; markdown: string }
 export type BlockCellType = 'data' | 'analysis'
@@ -170,6 +172,17 @@ const outdatedFrom = (state: JournalState, index: number): Record<string, CellRu
   return runs
 }
 
+/** Keeps nothing beyond the page: for a shared journal, which must not replace the reader's own. */
+const kept = new Map<string, string>()
+const onlyWhileOpen = {
+  getItem: (key: string) => kept.get(key) ?? null,
+  setItem: (key: string, value: string) => void kept.set(key, value),
+  removeItem: (key: string) => void kept.delete(key),
+}
+
+/** Where the journal keeps itself in the browser. */
+export const JOURNAL_KEY = 'spockly.journal'
+
 export const useJournalStore = create<JournalState>()(
   persist(
     (set, get) => ({
@@ -245,9 +258,9 @@ export const useJournalStore = create<JournalState>()(
       replaceJournal: (journal) => set({ journal, runs: {}, codes: {} }),
     }),
     {
-      name: 'spockly.journal',
+      name: JOURNAL_KEY,
       version: 1,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => (isSharedLink() ? onlyWhileOpen : localStorage)),
       partialize: (state) => ({ journal: state.journal }),
     },
   ),

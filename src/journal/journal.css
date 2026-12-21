@@ -361,3 +361,13 @@
   border-radius: 8px;
   background: var(--gray-2);
 }
+
+/* A canvas out of sight (in the preview): still drawn, so its blocks keep their sizes for the picture. */
+.journal-canvas.journal-canvas-away {
+  position: absolute;
+  top: 0;
+  left: -100000px;
+  width: 100%;
+  visibility: hidden;
+  pointer-events: none;
+}

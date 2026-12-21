@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type * as Blockly from 'blockly'
-import { Badge, Box, Button, Callout, Card, DropdownMenu, Flex, Heading, IconButton, Text, TextArea, TextField, Tooltip } from '@radix-ui/themes'
+import { Badge, Box, Button, Callout, Card, Dialog, DropdownMenu, Flex, Heading, IconButton, Text, TextArea, TextField, Tooltip } from '@radix-ui/themes'
 
 import '../App.css'
 import './journal.css'
@@ -14,12 +14,14 @@ import { LanguageSwitch } from '../components/LanguageSwitch'
 import { ModeSwitch } from '../components/ModeSwitch'
 import { ResultsPanel } from '../components/ResultsPanel'
 import { SnapshotPanel } from '../components/SnapshotPanel'
-import { formatNumber, t } from '../i18n'
+import { formatDate, formatNumber, t } from '../i18n'
 import { useAppStore } from '../store/useAppStore'
 import { findBlock, setCanvas } from './canvases'
 import { exportJournal, importJournal } from './files'
 import { renderMarkdown } from './markdown'
 import { runAll, runCell, stopJournal } from './runner'
+import { LONG_LINK, shareLink } from './share'
+import { openOwnJournal, sharedView, takeOver } from './shared'
 import { newJournal, runOf, useJournalStore, type BlockCell, type CellType, type TextCell } from './store'
 import { STEPS, workflowProgress } from './workflow'
 
@@ -259,8 +261,9 @@ function BlockCellView({ cell, index, preview }: { cell: BlockCell; index: numbe
       </>
       )}
 
-      {/* Hidden in the preview, not removed: the runner and the results need the canvas. */}
-      <div className="journal-canvas" style={preview ? { display: 'none' } : undefined}>
+      {/* Out of sight in the preview, not removed: the runner and the results need the canvas, and the
+          blocks' picture needs it drawn (a canvas that is not drawn can't measure its blocks). */}
+      <div className={`journal-canvas${preview ? ' journal-canvas-away' : ''}`} aria-hidden={preview || undefined}>
         <BlocklyWorkspace cell={canvas} />
       </div>
       {preview && showBlocks && workspace && <BlocksPicture workspace={workspace} />}
@@ -432,6 +435,84 @@ function AddCell({ index, large = false }: { index: number; large?: boolean }) {
   )
 }
 
+/**
+ * "Link teilen": the whole journal in a link, ready to copy. Nothing is stored anywhere; the
+ * dialog says what the reader gets, and warns when the link is long or the journal uses files
+ * from this computer (which aren't in it).
+ */
+function ShareDialog() {
+  const markShared = useJournalStore((state) => state.markShared)
+  const [link, setLink] = useState<string | null>(null)
+  const [copied, setCopied] = useState<'no' | 'yes' | 'failed'>('no')
+  const field = useRef<HTMLInputElement | null>(null)
+  const [usesFiles, setUsesFiles] = useState(false)
+
+  const make = async () => {
+    setLink(null)
+    setCopied('no')
+    const { journal } = useJournalStore.getState()
+    setUsesFiles(journal.cells.some((cell) => cell.type !== 'text' && JSON.stringify(cell.workspace ?? {}).includes('"load_file"')))
+    setLink(await shareLink(journal))
+  }
+  const copy = async () => {
+    if (!link) return
+    try {
+      await navigator.clipboard.writeText(link)
+      setCopied('yes')
+    } catch {
+      field.current?.select()
+      setCopied('failed')
+    }
+    markShared()
+  }
+
+  return (
+    <Dialog.Root onOpenChange={(open) => open && void make()}>
+      <Dialog.Trigger>
+        <Button variant="soft">{t('journal.share')}</Button>
+      </Dialog.Trigger>
+      <Dialog.Content maxWidth="560px">
+        <Dialog.Title>{t('journal.share.title')}</Dialog.Title>
+        <Dialog.Description size="2" mb="3">
+          {t('journal.share.description')}
+        </Dialog.Description>
+        <TextField.Root
+          ref={field}
+          readOnly
+          value={link ?? t('journal.share.making')}
+          onFocus={(event) => event.target.select()}
+          aria-label={t('journal.share.title')}
+        />
+        {link && link.length > LONG_LINK && (
+          <Callout.Root color="amber" size="1" mt="3">
+            <Callout.Text>{t('journal.share.long', { count: formatNumber(link.length) })}</Callout.Text>
+          </Callout.Root>
+        )}
+        {usesFiles && (
+          <Callout.Root color="amber" size="1" mt="3">
+            <Callout.Text>{t('journal.share.files')}</Callout.Text>
+          </Callout.Root>
+        )}
+        {copied === 'failed' && (
+          <Text as="p" size="2" color="red" mt="2">
+            {t('journal.share.copyFailed')}
+          </Text>
+        )}
+        <Flex justify="end" gap="2" mt="4">
+          <Dialog.Close>
+            <Button variant="soft" color="gray">
+              {t('journal.share.close')}
+            </Button>
+          </Dialog.Close>
+          <Button disabled={!link} onClick={() => void copy()}>
+            {copied === 'yes' ? t('journal.share.copied') : t('journal.share.copy')}
+          </Button>
+        </Flex>
+      </Dialog.Content>
+    </Dialog.Root>
+  )
+}
+
 /** The five steps, which are done, and a tip for the next. */
 function WorkflowStepper() {
   const journal = useJournalStore((state) => state.journal)
@@ -480,7 +561,20 @@ export function JournalApp() {
   const setMeta = useJournalStore((state) => state.setMeta)
   const busy = useJournalStore((state) => Object.values(state.runs).some((run) => run.status === 'running'))
   const fileInput = useRef<HTMLInputElement | null>(null)
-  const [preview, setPreview] = useState(false)
+  // A shared journal (from a link) is only shown, never edited: its preview is all there is.
+  const shared = sharedView.status !== 'own'
+  const [preview, setPreview] = useState(shared)
+  const codes = useJournalStore((state) => state.codes)
+  const ranShared = useRef(false)
+
+  // A shared journal computes its results by itself, once each cell's canvas has its code.
+  useEffect(() => {
+    if (sharedView.status !== 'shared' || ranShared.current) return
+    const cells = journal.cells.filter((cell) => cell.type !== 'text' && hasBlocks(cell.workspace))
+    if (!cells.every((cell) => codes[cell.id])) return
+    ranShared.current = true
+    if (cells.length) void runAll()
+  }, [codes, journal.cells])
 
   /** The journal as a reader sees it. Cells not run yet, or changed since, run first so their results show. */
   const showPreview = () => {
@@ -533,7 +627,18 @@ export function JournalApp() {
               </Button>
             )
           )}
-          {preview ? (
+          {shared ? (
+            <>
+              {sharedView.status === 'shared' && (
+                <Button variant="solid" onClick={takeOver}>
+                  {t('journal.shared.take')}
+                </Button>
+              )}
+              <Button variant="soft" onClick={openOwnJournal}>
+                {t('journal.shared.own')}
+              </Button>
+            </>
+          ) : preview ? (
             <Button variant="solid" onClick={() => setPreview(false)}>
               ✎ {t('journal.preview.edit')}
             </Button>
@@ -544,6 +649,7 @@ export function JournalApp() {
               </Button>
             </Tooltip>
           )}
+          {!preview && <ShareDialog />}
           {!preview && (
           <DropdownMenu.Root>
             <DropdownMenu.Trigger>
@@ -577,12 +683,26 @@ export function JournalApp() {
       <main className={`journal-page${preview ? ' journal-preview' : ''}`}>
         {preview && (
           <>
-            <Callout.Root color="cyan" size="1" mb="4" role="status">
-              <Callout.Text>{t('journal.preview.notice')}</Callout.Text>
-            </Callout.Root>
-            <Heading as="h1" size="8" className="journal-preview-heading">
-              {journal.title.trim() || t('journal.untitled')}
-            </Heading>
+            {sharedView.status === 'broken' ? (
+              <Callout.Root color="red" size="2" mb="4" role="alert">
+                <Callout.Text>{t('journal.shared.broken')}</Callout.Text>
+              </Callout.Root>
+            ) : (
+              <Callout.Root color="cyan" size="1" mb="4" role="status">
+                <Callout.Text>
+                  {shared
+                    ? t('journal.shared.notice', {
+                        when: sharedView.sharedAt ? t('journal.shared.at', { date: formatDate(sharedView.sharedAt.slice(0, 10)) }) : '',
+                      })
+                    : t('journal.preview.notice')}
+                </Callout.Text>
+              </Callout.Root>
+            )}
+            {sharedView.status !== 'broken' && (
+              <Heading as="h1" size="8" className="journal-preview-heading">
+                {journal.title.trim() || t('journal.untitled')}
+              </Heading>
+            )}
             {journal.author.trim() && (
               <Text as="p" size="3" color="gray" mt="1">
                 {journal.author}
