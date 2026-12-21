@@ -334,3 +334,30 @@
     border-top: 1px solid var(--gray-4);
   }
 }
+
+/* The preview: the journal as a reader sees it. */
+.journal-preview .journal-cell-slot + .journal-cell-slot {
+  margin-top: 16px;
+}
+
+.journal-preview-text {
+  cursor: auto;
+  font-size: 1.05rem;
+}
+
+.journal-preview-text:hover {
+  background: none;
+}
+
+.journal-preview-note {
+  white-space: pre-wrap;
+  line-height: 1.6;
+}
+
+/* Blocks in the preview: a picture of them. */
+.journal-blocks-picture {
+  overflow-x: auto;
+  padding: 8px;
+  border-radius: 8px;
+  background: var(--gray-2);
+}

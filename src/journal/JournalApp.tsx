@@ -90,9 +90,14 @@ function CellActions({ id, index, empty }: { id: string; index: number; empty: b
 }
 
 /** Reads like the finished journal; a click edits it, a click outside finishes. */
-function TextCellView({ cell, index }: { cell: TextCell; index: number }) {
+function TextCellView({ cell, index, preview }: { cell: TextCell; index: number; preview: boolean }) {
   const updateCell = useJournalStore((state) => state.updateCell)
   const [editing, setEditing] = useState(!cell.markdown.trim())
+  if (preview) {
+    if (!cell.markdown.trim()) return null
+    // renderMarkdown escapes everything before adding its own tags.
+    return <div className="journal-markdown journal-preview-text" dangerouslySetInnerHTML={{ __html: renderMarkdown(cell.markdown) }} />
+  }
   return (
     <Card size="2" className="journal-cell journal-text">
       <Flex align="center" justify="between" mb="2">
@@ -132,8 +137,41 @@ function TextCellView({ cell, index }: { cell: TextCell; index: number }) {
   )
 }
 
+/**
+ * The blocks of a cell as a picture, for the preview: a copy of the canvas's drawing, cut to
+ * the blocks. Nothing in it can be clicked, and the canvas itself stays as it is.
+ */
+function BlocksPicture({ workspace }: { workspace: Blockly.WorkspaceSvg }) {
+  const box = useRef<HTMLDivElement | null>(null)
+  useEffect(() => {
+    const target = box.current
+    const bounds = workspace.getBlocksBoundingBox()
+    if (!target || bounds.right <= bounds.left) return
+    const picture = workspace.getParentSvg().cloneNode(true) as SVGSVGElement
+    // Only the blocks: no grid, scrollbars, zoom buttons, bin or warning bubbles.
+    picture
+      .querySelectorAll('.blocklyMainBackground, .blocklyScrollbarHorizontal, .blocklyScrollbarVertical, .blocklyZoom, .blocklyTrash, .blocklyBubbleCanvas')
+      .forEach((part) => part.remove())
+    const pad = 8
+    const [width, height] = [bounds.right - bounds.left + 2 * pad, bounds.bottom - bounds.top + 2 * pad]
+    picture.querySelector('.blocklyBlockCanvas')?.setAttribute('transform', `translate(${pad - bounds.left},${pad - bounds.top})`)
+    picture.setAttribute('viewBox', `0 0 ${width} ${height}`)
+    picture.setAttribute('width', String(width))
+    picture.removeAttribute('height')
+    picture.setAttribute('aria-hidden', 'true')
+    picture.style.cssText = 'position: static; display: block; max-width: 100%; height: auto; background: transparent'
+    // Blockly's styles (white text, the fields' colours) hang on the classes of the canvas's frame.
+    const frame = document.createElement('div')
+    frame.className = workspace.getInjectionDiv().className
+    frame.style.cssText = 'position: static; height: auto; overflow: visible'
+    frame.append(picture)
+    target.replaceChildren(frame)
+  }, [workspace])
+  return <div ref={box} className="journal-blocks-picture" />
+}
+
 /** A data or analysis cell: its blocks, its run, its results, the Zwischenstand of a clicked step, a note. */
-function BlockCellView({ cell, index }: { cell: BlockCell; index: number }) {
+function BlockCellView({ cell, index, preview }: { cell: BlockCell; index: number; preview: boolean }) {
   const updateCell = useJournalStore((state) => state.updateCell)
   const setCode = useJournalStore((state) => state.setCode)
   const stored = useJournalStore((state) => state.runs[cell.id])
@@ -145,6 +183,7 @@ function BlockCellView({ cell, index }: { cell: BlockCell; index: number }) {
   const [workspace, setWorkspace] = useState<Blockly.WorkspaceSvg | null>(null)
   const [showCode, setShowCode] = useState(false)
   const [showResult, setShowResult] = useState(true)
+  const [showBlocks, setShowBlocks] = useState(false)
 
   // Made once: the canvas keeps its own blocks, and reports each change.
   const canvas = useMemo<CellCanvas>(
@@ -171,7 +210,22 @@ function BlockCellView({ cell, index }: { cell: BlockCell; index: number }) {
   // The finished data of this cell's datasets, after the run: what each one is now.
   const results = workspace && (run.status === 'done' || run.status === 'error') ? datasetResults(workspace, snapshots) : []
   return (
-    <Card size="2" className={`journal-cell journal-${cell.type}`} id={`cell-${cell.id}`}>
+    <Card
+      size="2"
+      className={`journal-cell journal-${cell.type}${preview ? ' journal-preview-cell' : ''}`}
+      id={`cell-${cell.id}`}
+      // A cell without blocks has nothing to show; its canvas stays, hidden.
+      style={preview && !hasBlocks(cell.workspace) ? { display: 'none' } : undefined}
+    >
+      {preview ? (
+        <Flex align="center" justify="between" gap="2" wrap="wrap" mb="2">
+          <Heading size="4">{cell.title}</Heading>
+          <Button size="1" variant="ghost" color="gray" onClick={() => setShowBlocks(!showBlocks)} aria-expanded={showBlocks}>
+            {t(showBlocks ? 'journal.preview.hideBlocks' : 'journal.preview.showBlocks')}
+          </Button>
+        </Flex>
+      ) : (
+      <>
       <div className="journal-cell-head">
         <Flex align="center" gap="2" className="journal-cell-name">
           <Badge color={cell.type === 'data' ? 'indigo' : 'orange'} variant="soft">
@@ -202,29 +256,35 @@ function BlockCellView({ cell, index }: { cell: BlockCell; index: number }) {
       <Text as="p" size="1" color="gray" mb="2">
         {t(`journal.cell.${cell.type}.hint`)}
       </Text>
+      </>
+      )}
 
-      <div className="journal-canvas">
+      {/* Hidden in the preview, not removed: the runner and the results need the canvas. */}
+      <div className="journal-canvas" style={preview ? { display: 'none' } : undefined}>
         <BlocklyWorkspace cell={canvas} />
       </div>
+      {preview && showBlocks && workspace && <BlocksPicture workspace={workspace} />}
 
-      {showCode && <pre className="python-preview journal-code">{code?.shown || t('journal.cell.noCode')}</pre>}
+      {!preview && showCode && <pre className="python-preview journal-code">{code?.shown || t('journal.cell.noCode')}</pre>}
 
       {run.status !== 'idle' && (
         <Box mt="3" className="journal-result" aria-live="polite">
+          {!preview && (
           <Flex align="center" justify="between" gap="2" mb={showResult ? '2' : '0'}>
             <Heading size="3">{t('journal.result.title')}</Heading>
             <Button size="1" variant="ghost" color="gray" onClick={() => setShowResult(!showResult)} aria-expanded={showResult}>
               {t(showResult ? 'journal.result.hide' : 'journal.result.show')}
             </Button>
           </Flex>
-          {showResult && (
+          )}
+          {(preview || showResult) && (
             <>
           {running && (
             <Text as="p" size="2" color="gray">
               {t('journal.result.running')}
             </Text>
           )}
-          {run.status === 'stale' && (
+          {!preview && run.status === 'stale' && (
             <Callout.Root color="blue" size="1" mb="2" role="status">
               <Callout.Text>{t('journal.cell.stale')}</Callout.Text>
             </Callout.Root>
@@ -267,7 +327,7 @@ function BlockCellView({ cell, index }: { cell: BlockCell; index: number }) {
                 )}
               </Box>
             ))}
-          {!running && results.length > 0 && (
+          {!preview && !running && results.length > 0 && (
             <Text as="p" size="1" color="gray" mt="2">
               {t('journal.result.steps')}
             </Text>
@@ -290,7 +350,7 @@ function BlockCellView({ cell, index }: { cell: BlockCell; index: number }) {
         </Box>
       )}
 
-      {showSnapshot && (
+      {!preview && showSnapshot && (
         <Box mt="3" className="journal-snapshot" id={`snapshot-${cell.id}`}>
           <Heading size="2" mb="2">
             {t('panel.snapshot')}
@@ -299,6 +359,13 @@ function BlockCellView({ cell, index }: { cell: BlockCell; index: number }) {
         </Box>
       )}
 
+      {preview ? (
+        cell.note.trim() && (
+          <Text as="p" size="3" mt="3" className="journal-preview-note">
+            {cell.note}
+          </Text>
+        )
+      ) : (
       <Box mt="3">
         <Text as="label" size="1" weight="bold" color="gray">
           {t('journal.note.label')}
@@ -311,6 +378,7 @@ function BlockCellView({ cell, index }: { cell: BlockCell; index: number }) {
           />
         </Text>
       </Box>
+      )}
     </Card>
   )
 }
@@ -412,6 +480,18 @@ export function JournalApp() {
   const setMeta = useJournalStore((state) => state.setMeta)
   const busy = useJournalStore((state) => Object.values(state.runs).some((run) => run.status === 'running'))
   const fileInput = useRef<HTMLInputElement | null>(null)
+  const [preview, setPreview] = useState(false)
+
+  /** The journal as a reader sees it. Cells not run yet, or changed since, run first so their results show. */
+  const showPreview = () => {
+    setPreview(true)
+    window.scrollTo({ top: 0 })
+    const { journal: current, runs } = useJournalStore.getState()
+    const outdated = current.cells.some(
+      (cell) => cell.type !== 'text' && hasBlocks(cell.workspace) && ['idle', 'stale'].includes(runs[cell.id]?.status ?? 'idle'),
+    )
+    if (outdated && !busy) void runAll()
+  }
 
   // The result shows a dataset's finished data; inspecting it is following its steps: clicking one shows the data after it.
   useEffect(
@@ -447,10 +527,24 @@ export function JournalApp() {
               {t('run.stop')}
             </Button>
           ) : (
-            <Button color="grass" onClick={() => void runAll()}>
-              ▶ {t('journal.runAll')}
-            </Button>
+            !preview && (
+              <Button color="grass" onClick={() => void runAll()}>
+                ▶ {t('journal.runAll')}
+              </Button>
+            )
           )}
+          {preview ? (
+            <Button variant="solid" onClick={() => setPreview(false)}>
+              ✎ {t('journal.preview.edit')}
+            </Button>
+          ) : (
+            <Tooltip content={t('journal.preview.tooltip')}>
+              <Button variant="soft" onClick={showPreview}>
+                {t('journal.preview')}
+              </Button>
+            </Tooltip>
+          )}
+          {!preview && (
           <DropdownMenu.Root>
             <DropdownMenu.Trigger>
               <Button variant="soft" color="gray">
@@ -464,6 +558,7 @@ export function JournalApp() {
               <DropdownMenu.Item onSelect={() => fileInput.current?.click()}>{t('journal.import')}</DropdownMenu.Item>
             </DropdownMenu.Content>
           </DropdownMenu.Root>
+          )}
           <LanguageSwitch />
         </Flex>
         <input
@@ -479,7 +574,24 @@ export function JournalApp() {
         />
       </header>
 
-      <main className="journal-page">
+      <main className={`journal-page${preview ? ' journal-preview' : ''}`}>
+        {preview && (
+          <>
+            <Callout.Root color="cyan" size="1" mb="4" role="status">
+              <Callout.Text>{t('journal.preview.notice')}</Callout.Text>
+            </Callout.Root>
+            <Heading as="h1" size="8" className="journal-preview-heading">
+              {journal.title.trim() || t('journal.untitled')}
+            </Heading>
+            {journal.author.trim() && (
+              <Text as="p" size="3" color="gray" mt="1">
+                {journal.author}
+              </Text>
+            )}
+          </>
+        )}
+        {!preview && (
+        <>
         <input
           className="journal-title"
           value={journal.title}
@@ -495,14 +607,20 @@ export function JournalApp() {
           aria-label={t('journal.authorPlaceholder')}
         />
         <WorkflowStepper />
+        </>
+        )}
         <Box mt="5">
           {journal.cells.map((cell, index) => (
-            <Box key={cell.id}>
-              {index > 0 && <AddCell index={index} />}
-              {cell.type === 'text' ? <TextCellView cell={cell} index={index} /> : <BlockCellView cell={cell} index={index} />}
+            <Box key={cell.id} className="journal-cell-slot">
+              {!preview && index > 0 && <AddCell index={index} />}
+              {cell.type === 'text' ? (
+                <TextCellView cell={cell} index={index} preview={preview} />
+              ) : (
+                <BlockCellView cell={cell} index={index} preview={preview} />
+              )}
             </Box>
           ))}
-          <AddCell index={journal.cells.length} large />
+          {!preview && <AddCell index={journal.cells.length} large />}
         </Box>
       </main>
     </Box>
