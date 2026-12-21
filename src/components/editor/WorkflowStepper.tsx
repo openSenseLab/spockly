@@ -1,35 +1,21 @@
-import { ChartColumn, Check, Database, Lightbulb, PenLine, Search, Share2 } from 'lucide-react'
+import { ChartColumn, Check, Database, Lightbulb, PenLine, Share2 } from 'lucide-react'
 import type { ReactNode } from 'react'
 
 import { useT } from '../../i18n'
-import { buildQuestions } from '../../journal/inspection'
 import { useJournalStore } from '../../journal/store'
-import type { Cell, CellOutput } from '../../journal/types'
+import type { Cell } from '../../journal/types'
 import { cardClass, cn } from '../ui/styles'
 
-type Step = 'data' | 'inspect' | 'analyse' | 'story' | 'share'
-const STEPS: Step[] = ['data', 'inspect', 'analyse', 'story', 'share']
-
-type Inspection = Extract<CellOutput, { type: 'inspection' }>
+type Step = 'data' | 'analyse' | 'story' | 'share'
+const STEPS: Step[] = ['data', 'analyse', 'story', 'share']
 
 /** Derive the learner's progress through the data-journal workflow from the journal itself. */
 const workflowProgress = (cells: Cell[], shared: boolean): Record<Step, boolean> => {
-  const inspections = cells.flatMap((cell) =>
-    cell.type === 'data'
-      ? cell.outputs
-          // Selections ("take" blocks) have no inspection task of their own.
-          .filter((output): output is Inspection => output.type === 'inspection' && output.source.kind !== 'extract')
-          .map((output) => ({ profile: output.profile, solved: cell.solved[output.profile.name] ?? [] }))
-      : [],
-  )
   const hasStory =
     cells.filter((cell) => cell.type === 'text' && cell.markdown.trim()).length >= 2 ||
     cells.some((cell) => cell.type !== 'text' && cell.note.trim())
   return {
-    data: inspections.length > 0,
-    inspect:
-      inspections.length > 0 &&
-      inspections.every(({ profile, solved }) => buildQuestions(profile).every((q) => solved.includes(q.id))),
+    data: cells.some((cell) => cell.type === 'data' && cell.outputs.some((output) => output.type === 'inspection')),
     analyse: cells.some(
       (cell) => cell.type === 'analysis' && cell.outputs.some((output) => output.type !== 'inspection'),
     ),
@@ -40,7 +26,6 @@ const workflowProgress = (cells: Cell[], shared: boolean): Record<Step, boolean>
 
 const ICONS: Record<Step, ReactNode> = {
   data: <Database />,
-  inspect: <Search />,
   analyse: <ChartColumn />,
   story: <PenLine />,
   share: <Share2 />,
@@ -54,7 +39,7 @@ export function WorkflowStepper({ shared }: { shared: boolean }) {
 
   return (
     <nav className={cn(cardClass, 'mt-8 p-4 sm:p-5')} aria-label={t.workflow.label}>
-      <ol className="grid grid-cols-5 gap-2">
+      <ol className="grid grid-cols-4 gap-2">
         {STEPS.map((step, index) => {
           const done = progress[step]
           const active = current === step

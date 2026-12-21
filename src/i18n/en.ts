@@ -17,7 +17,7 @@ export const en = {
     atStart: 'At the beginning',
     after: 'After {type}: {label}',
     separateData: 'Loading in a separate data block',
-    separateDataHint: 'The journal gets a data block with the inspection task for each dataset.',
+    separateDataHint: 'The journal gets a data block that loads the datasets, with a preview of each one.',
     perPipeline: 'One analysis block per pipeline',
     perPipelineHint: 'Each "use dataset" pipeline becomes its own block with its own interpretation.',
     runNow: 'Run the new blocks right away',
@@ -91,7 +91,7 @@ export const en = {
     subtitlePlaceholder: 'What is this journal about? (subtitle)',
     authorPlaceholder: 'Author',
     starterText:
-      '## Question\nWhat do you want to find out? Write your research question here.\n\nStart by adding data below, then **inspect** it before you analyse it.',
+      '## Question\nWhat do you want to find out? Write your research question here.\n\nStart by adding data below and have a close look at it before you analyse it.',
   },
 
   menu: {
@@ -135,10 +135,6 @@ export const en = {
     label: 'Workflow',
     steps: {
       data: { title: 'Load data', hint: 'Press Run in the data block. Change the example, or drag in a file or URL block.' },
-      inspect: {
-        title: 'Inspect',
-        hint: 'Answer the inspection questions for each dataset: size, column types, missing values.',
-      },
       analyse: { title: 'Analyse', hint: 'Add an analysis block, build a pipeline from blocks and run it.' },
       story: { title: 'Tell the story', hint: 'Explain what you see: add text blocks and interpretation notes.' },
       share: { title: 'Share', hint: 'Check the preview, then create a link and share your journal.' },
@@ -210,11 +206,7 @@ export const en = {
   inspect: {
     resize: 'Change the height of the data view',
     tabs: {
-      check: 'Inspection task',
-      overview: 'Overview',
-      columns: 'Columns',
       preview: 'Preview',
-      map: 'Map',
       structure: 'Structure',
       select: 'Select',
     },
@@ -256,89 +248,16 @@ export const en = {
       added: 'Added to the data block: {names}. Use them from the analysis toolbox ("Data" and "Values").',
       existing: 'Blocks from this dataset',
       remove: 'Remove block {name}',
-      statTitle: 'A single value from a column',
-      statHint: 'e.g. the mean of a column, to compare or calculate with.',
-      statAgg: 'Value',
-      statColumn: 'Column',
     },
-    progress: '{done} of {total} answered',
-    answerPlaceholder: 'Your answer',
-    check: 'Check',
-    tryAgain: 'Not quite. Have another look at the tabs above and try again.',
-    allDone: 'Great, you know your data! Now add an analysis block below and explore it.',
-    questions: {
-      rows: {
-        question: 'How many rows (observations) does the dataset have?',
-        hint: 'Each row is one observation, e.g. one station, one day or one area.',
-        explanation: 'Right! The number of rows tells you how much evidence you have. Small datasets need careful interpretation.',
-      },
-      numeric: {
-        question: 'Which of these columns contains numbers you can calculate with?',
-        hint: 'Look at the coloured type labels in the Columns tab.',
-        explanation: 'Right! Numeric columns can be averaged, summed and plotted on an axis. Categories and text are counted or grouped instead.',
-      },
-      missing: {
-        question: 'Which column has the most missing values?',
-        hint: 'Missing values are empty cells. The Columns tab shows how many each column has.',
-        explanation: 'Right! Missing values can distort results. You can remove them with the block "remove rows with missing …".',
-      },
-      hasMissing: {
-        question: 'Does the dataset contain missing values?',
-        hint: 'Check the Overview tab.',
-        explanation: 'Right! This dataset is complete, which is rare with real data.',
-      },
-      geometry: {
-        question: 'What kind of geometry does the dataset contain?',
-        hint: 'Spatial data describes locations as points, lines or areas (polygons). Look at the Map tab.',
-        explanation: 'Right! Points mark locations, polygons describe areas. The geometry decides which spatial operations make sense.',
-      },
-    },
-    rows: 'Rows',
-    rowsHint: 'observations',
-    columns: 'Columns',
-    columnsHint: 'variables',
-    missingCells: 'Missing values',
-    missingHint: 'empty cells',
-    spatial: 'Spatial',
-    spatialHint: 'no coordinates found',
-    crs: 'Coordinate system',
-    crsHint: 'how coordinates are given',
-    layersInFile: 'Layers in this file:',
-    kindsPresent: 'Column types:',
-    missingOf: '{missing} missing ({share} %)',
-    uniqueValues: '{unique} different values',
-    min: 'min',
-    max: 'max',
-    mean: 'mean',
-    median: 'median',
-    std: 'std. dev.',
   },
 
   kinds: {
-    number: {
-      label: 'number',
-      explanation: 'Numeric values you can calculate with: compute means, sums, or put them on a chart axis.',
-    },
-    category: {
-      label: 'category',
-      explanation: 'A small set of repeating values (e.g. station type). Good for grouping and colouring.',
-    },
-    text: {
-      label: 'text',
-      explanation: 'Free text or identifiers that are (almost) unique per row, e.g. names or IDs.',
-    },
-    date: {
-      label: 'date',
-      explanation: 'Points in time. Useful for line charts and filtering periods.',
-    },
-    boolean: {
-      label: 'yes/no',
-      explanation: 'Only two possible values: true or false.',
-    },
-    geometry: {
-      label: 'geometry',
-      explanation: 'The location or shape of each row (point, line or polygon). Makes the data spatial.',
-    },
+    number: { label: 'number' },
+    category: { label: 'category' },
+    text: { label: 'text' },
+    date: { label: 'date' },
+    boolean: { label: 'yes/no' },
+    geometry: { label: 'geometry' },
   },
 
   outputs: {
@@ -602,7 +521,7 @@ export const en = {
     title: 'Air quality in the city',
     subtitle: 'An example journal: where is particulate matter highest?',
     intro:
-      '## Question\nIs the air worse near busy roads? We look at particulate matter (PM10) measured by stations of different types.\n\nFirst we load the station data and **inspect** it: how many stations, which columns, are values missing?',
+      '## Question\nIs the air worse near busy roads? We look at particulate matter (PM10) measured by stations of different types.\n\nFirst we load the station data and look at it in the preview: how many stations, which columns, are values missing?',
     afterInspection:
       '## Comparing station types\nEach station has a *type*: traffic, urban, suburban or rural. We group the stations by type and compute the mean PM10.',
     stationsTitle: 'Station data',

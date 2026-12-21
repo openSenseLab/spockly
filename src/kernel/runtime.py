@@ -22,7 +22,6 @@ import pandas as pd
 
 MAX_TABLE_ROWS = 500
 PREVIEW_ROWS = 20
-MAP_PREVIEW_FEATURES = 1000
 STRUCTURE_SAMPLE = 200
 STRUCTURE_MAX_KEYS = 60
 STRUCTURE_MAX_DEPTH = 6
@@ -221,20 +220,6 @@ def _bbox(geometries):
 
 
 
-def _to_geojson(df, limit):
-    geometries = _geometries(df)
-    if geometries is None:
-        raise SpocklyError("not_spatial")
-    columns = [c for c in df.columns if c != "geometry"]
-    features = []
-    for geometry, record in zip(geometries[:limit], _records(df, limit, columns)):
-        if geometry is None:
-            continue
-        features.append({"type": "Feature", "geometry": geometry, "properties": record})
-    return {"type": "FeatureCollection", "features": features}
-
-
-
 def _json_type(value):
     if value is None:
         return "null"
@@ -313,33 +298,6 @@ def _profile_column(series):
         "missing": int(series.isna().sum()),
         "unique": _safe_nunique(series) if kind != "geometry" else int(series.notna().sum()),
     }
-    values = series.dropna()
-    if kind == "number" and len(values):
-        finite = values[np.isfinite(values.astype(float))].astype(float)
-        if len(finite):
-            profile.update(
-                {
-                    "min": _clean(finite.min()),
-                    "max": _clean(finite.max()),
-                    "mean": _clean(finite.mean()),
-                    "median": _clean(finite.median()),
-                    "std": _clean(finite.std()) if len(finite) > 1 else None,
-                }
-            )
-            bins = min(12, max(1, _safe_nunique(finite)))
-            counts, edges = np.histogram(finite, bins=bins)
-            profile["histogram"] = [
-                {"start": float(edges[i]), "end": float(edges[i + 1]), "count": int(counts[i])}
-                for i in range(len(counts))
-            ]
-    elif kind == "date" and len(values):
-        profile.update({"min": _clean(values.min()), "max": _clean(values.max())})
-    elif kind in ("category", "text", "boolean") and len(values):
-        counts = values.astype(str).value_counts().head(6)
-        profile["top"] = [{"value": str(k), "count": int(v)} for k, v in counts.items()]
-    elif kind == "geometry":
-        types = pd.Series([getattr(g, "geom_type", None) or (g.get("type") if isinstance(g, dict) else None) for g in values]).dropna().value_counts()
-        profile["top"] = [{"value": str(k), "count": int(v)} for k, v in types.items()]
     return profile
 
 
@@ -368,7 +326,6 @@ def _profile(name, df):
         "geometryTypes": geometry_types,
         "bbox": _bbox(geometries) if spatial else None,
         "preview": _records(df, PREVIEW_ROWS),
-        "mapPreview": _to_geojson(geo, MAP_PREVIEW_FEATURES) if spatial else None,
         "crs": crs.to_string() if crs is not None else None,
     }
 

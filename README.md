@@ -9,12 +9,12 @@ page through a link.
 
 1. **Load data**: data blocks are Blockly workspaces too. Load blocks fetch an example
    dataset, an uploaded CSV/GeoJSON file or a URL (e.g. openSenseMap) under a dataset name.
-2. **Inspect**: every dataset gets an inspection panel (overview, column types,
-   missing values, distributions, preview, map) and a short guided task with
-   questions about size, column types, missing values and geometry.
+2. **Look at the data**: every dataset gets a *Preview* of its rows as they are (no
+   ready-made statistics, charts or maps: learners explore the data themselves; JSON files
+   also show their *Structure*).
    The *Select* tab picks what is actually needed: columns of any table (CSV, GIS,
-   GeoJSON), fields inside a JSON file (click a list, object or value in the structure
-   tree), or a single figure computed from a column (mean, maximum, first value, …).
+   GeoJSON) or fields inside a JSON file (click a list, object or value in the structure
+   tree). It only selects; computing values is part of the analysis.
    No new dataset is created: each pick is added to the data block as a
    `select stations › temperature as temperature` block (rename it there, delete it to remove
    the pick; it runs no code) and appears as a named block in the analysis toolbox that reads
@@ -76,7 +76,7 @@ and a scale bar.
 `gpd.read_file`. In the browser this works for **zipped Shapefiles** (.zip with .shp,
 .dbf, .shx, .prj; a zip may hold several layers) and **FlatGeobuf** (.fgb); GeoJSON is
 read with `GeoDataFrame.from_features`. After the first run, the layer field lists all
-layers of the file, and the inspection shows the coordinate system (e.g. EPSG:25832).
+layers of the file.
 
 Example: the administrative boundaries of NRW,
 `https://www.opengeodata.nrw.de/produkte/geobasis/vkg/dvg/dvg2/dvg2_EPSG25832_Shape.zip`
@@ -105,7 +105,7 @@ analysis block.
 | Blocks | Blockly 13 (custom blocks generate Python) |
 | Execution | Pyodide in a Web Worker, one shared namespace like a Jupyter kernel. No server, data stays in the browser |
 | Generated code | Plain Python: pandas, GeoPandas, Altair (charts), folium (maps). Results are shown with `display()`, as in Jupyter |
-| Rendering | Altair charts through vega-embed; folium maps in a sandboxed frame; Leaflet for the data inspection map |
+| Rendering | Altair charts through vega-embed; folium maps in a sandboxed frame; Leaflet for maps |
 | Persistence | IndexedDB (journal autosave, including uploaded files), `.spockly.json` export/import |
 | Sharing | Short links `/s/<id>`: the published journal (texts, outputs, blocks, no raw data or files) is stored by a tiny Node server (`server/`, no dependencies). Without a server it falls back to the whole journal in the URL fragment `#/view/…` |
 | i18n | Typed dictionaries in `src/i18n` (`en.ts`, `de.ts`); Blockly's own texts via `blockly/msg/*` |
@@ -116,7 +116,7 @@ src/
   kernel/       Pyodide worker, kernel client, runtime.py (display(), print capture, dataset profiles; never called by generated code)
   journal/      types, store, runner (executes cells in order), sharing, samples, markdown
   lab/          lab mode: single workspace, its store and the add-to-journal conversion
-  components/   ui (small Tailwind kit), editor (cells, workflow), inspect (inspection + quiz), outputs, viewer
+  components/   ui (small Tailwind kit), editor (cells, workflow), inspect (data preview + selection), outputs, viewer
   i18n/         en / de messages
 public/data/    synthetic sample datasets (regenerate with python3 scripts/make_samples.py)
 ```

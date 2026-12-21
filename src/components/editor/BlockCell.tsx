@@ -20,20 +20,11 @@ import { CellShell } from './CellShell'
 
 type Inspection = Extract<CellOutput, { type: 'inspection' }>
 
-function DatasetInspection({ cell, output, select }: { cell: BlockCellType; output: Inspection; select?: SelectProps }) {
+function DatasetInspection({ output, select }: { output: Inspection; select?: SelectProps }) {
   const t = useT()
-  const setResult = useJournalStore((state) => state.setResult)
   const boxRef = useRef<HTMLDivElement | null>(null)
   const [height, setHeight] = useState<number | null>(null)
   const { profile } = output
-  // Selections of a dataset were inspected already as part of it: no second quiz.
-  const quiz = output.source.kind !== 'extract'
-  const solved = cell.solved[profile.name] ?? []
-
-  const onSolve = (questionId: string) => {
-    if (solved.includes(questionId)) return
-    setResult(cell.id, { solved: { ...cell.solved, [profile.name]: [...solved, questionId] } })
-  }
 
   return (
     <div>
@@ -45,7 +36,7 @@ function DatasetInspection({ cell, output, select }: { cell: BlockCellType; outp
       >
         <DatasetHeader output={output} />
         <FillContext.Provider value={height !== null}>
-          <InspectionPanel profile={profile} solved={quiz ? solved : undefined} onSolve={quiz ? onSolve : undefined} select={select} />
+          <InspectionPanel profile={profile} select={select} />
         </FillContext.Provider>
       </div>
       <ResizeHandle height={height} measure={() => boxRef.current?.offsetHeight ?? 400} onChange={setHeight} min={160} label={t.inspect.resize} />
@@ -167,7 +158,6 @@ export function BlockCell({ cell, index }: { cell: BlockCellType; index: number 
       {inspections.map((output) => (
         <DatasetInspection
           key={output.profile.name}
-          cell={cell}
           output={output}
           select={
             cell.type === 'data'

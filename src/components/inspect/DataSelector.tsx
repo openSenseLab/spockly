@@ -1,4 +1,4 @@
-import { Check, Columns3, Hash, Info, MousePointerClick, Plus, Sigma, X } from 'lucide-react'
+import { Check, Columns3, Hash, Info, MousePointerClick, Plus, X } from 'lucide-react'
 import { useState } from 'react'
 
 import { format, useT } from '../../i18n'
@@ -28,7 +28,6 @@ type ValueChoice = Extract<Choice, { kind: 'value' }>
 const VALUE_TYPES: Record<string, string> = { number: 'Number', string: 'String', boolean: 'Boolean' }
 const COLUMN_TYPES: Record<string, string> = { number: 'NumberColumn', text: 'StringColumn', category: 'StringColumn', boolean: 'BooleanColumn' }
 const JSON_KINDS: Record<string, ColumnKind> = { number: 'number', string: 'text', boolean: 'boolean' }
-const NUMERIC_AGGS = ['count', 'nunique', 'mean', 'median', 'sum', 'std']
 
 const jsonValueType = (node: JsonNode | null) => VALUE_TYPES[node?.type ?? '']
 const jsonColumnType = (node: JsonNode | null) => (node && VALUE_TYPES[node.type] ? `${VALUE_TYPES[node.type]}Column` : undefined)
@@ -322,74 +321,6 @@ function FromColumns({ profile, onAdd }: { profile: DatasetProfile; onAdd: (pick
   )
 }
 
-/** A single value computed from a column (mean, maximum, first value, …): for any table. */
-function StatForm({ profile, onAdd }: { profile: DatasetProfile; onAdd: (picks: Pick[]) => void }) {
-  const t = useT()
-  const columns = profile.columns.filter((column) => column.kind !== 'geometry')
-  const numeric = columns.find((column) => column.kind === 'number')
-  const [column, setColumn] = useState(numeric?.name ?? columns[0]?.name ?? '')
-  const [agg, setAgg] = useState(numeric ? 'mean' : 'first')
-  const [name, setName] = useState(`${agg}_${column}`)
-  const [renamed, setRenamed] = useState(false)
-  if (!columns.length) return null
-  const kind = columns.find((c) => c.name === column)?.kind
-  // Mean, sum, … only make sense for numbers; count, minimum, maximum and the first value work for all.
-  const aggs = ['count', 'nunique', 'min', 'max', 'first', ...(kind === 'number' ? ['mean', 'median', 'sum', 'std'] : [])]
-
-  const change = (nextAgg: string, nextColumn: string) => {
-    const nextKind = columns.find((c) => c.name === nextColumn)?.kind
-    const fixedAgg = nextKind !== 'number' && ['mean', 'median', 'sum', 'std'].includes(nextAgg) ? 'first' : nextAgg
-    setAgg(fixedAgg)
-    setColumn(nextColumn)
-    if (!renamed) setName(`${fixedAgg}_${nextColumn}`)
-  }
-  const type = NUMERIC_AGGS.includes(agg) || kind === 'number' ? 'Number' : kind === 'boolean' ? 'Boolean' : 'String'
-
-  return (
-    <div className={cn(cardClass, 'space-y-3 p-3.5')}>
-      <p className="flex items-start gap-2 text-sm font-semibold text-ink-700">
-        <Sigma className="mt-0.5 size-4 shrink-0 text-brand-600" /> {t.inspect.select.statTitle}
-      </p>
-      <p className="text-xs text-ink-500">{t.inspect.select.statHint}</p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <label className="block">
-          <span className={labelClass}>{t.inspect.select.statAgg}</span>
-          <select className={inputClass} value={agg} onChange={(event) => change(event.target.value, column)}>
-            {aggs.map((option) => (
-              <option key={option} value={option}>
-                {t.blocks.agg[option as keyof typeof t.blocks.agg]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="block">
-          <span className={labelClass}>{t.inspect.select.statColumn}</span>
-          <select className={cn(inputClass, 'font-mono')} value={column} onChange={(event) => change(agg, event.target.value)}>
-            {columns.map((option) => (
-              <option key={option.name} value={option.name}>
-                {option.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <NameInput
-        value={name}
-        onChange={(value) => {
-          setRenamed(true)
-          setName(value)
-        }}
-      />
-      <Button
-        disabled={!name.trim() || !column}
-        onClick={() => onAdd([{ name, output: 'value', ref: { kind: 'stat', dataset: profile.name, column, agg }, type }])}
-      >
-        <Plus /> {t.inspect.select.addValue}
-      </Button>
-    </div>
-  )
-}
-
 /** The blocks already made from this dataset, each removable. */
 function Existing({ selections, remove }: { selections: Selection[]; remove: (id: string) => void }) {
   const t = useT()
@@ -468,10 +399,7 @@ export function DataSelector({ profile, selections, add, remove }: Props) {
       {mode === 'structure' && profile.json ? (
         <FromStructure profile={profile} onAdd={onAdd} />
       ) : (
-        <div className="grid items-start gap-3 lg:grid-cols-2">
-          <FromColumns profile={profile} onAdd={onAdd} />
-          <StatForm profile={profile} onAdd={onAdd} />
-        </div>
+        <FromColumns profile={profile} onAdd={onAdd} />
       )}
     </div>
   )

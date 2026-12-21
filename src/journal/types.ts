@@ -7,17 +7,6 @@ export type ColumnProfile = {
   name: string
   kind: ColumnKind
   dtype: string
-  missing: number
-  unique: number
-  min?: number | string | null
-  max?: number | string | null
-  mean?: number | null
-  median?: number | null
-  std?: number | null
-  /** Most frequent values for category/text/boolean columns. */
-  top?: { value: string; count: number }[]
-  /** Histogram bins for numeric columns. */
-  histogram?: { start: number; end: number; count: number }[]
 }
 
 /** Shape of a JSON value, summarised over the first array items. */
@@ -50,8 +39,6 @@ export type DatasetProfile = {
   /** [west, south, east, north] */
   bbox: [number, number, number, number] | null
   preview: Record<string, unknown>[]
-  /** GeoJSON FeatureCollection preview for spatial data (capped). */
-  mapPreview: GeoJSON.FeatureCollection | null
   /** Only for JSON sources. */
   json?: JsonInfo | null
   /** Coordinate reference system, e.g. "EPSG:25832" (GeoDataFrames only). */
@@ -136,8 +123,6 @@ export type BlockCell = {
   code: string
   outputs: CellOutput[]
   note: string
-  /** Inspection questions answered correctly, per dataset name (data cells). */
-  solved: Record<string, string[]>
 }
 
 export type DataCell = BlockCell & { type: 'data' }
@@ -152,12 +137,10 @@ export type ShareInfo = { id: string; token: string; updatedAt: string }
  * Where a selection points to in the original data (nothing is copied):
  * - column: a column of a table, stations["temperature"]
  * - json: values along a JSON path; inside lists one value per item (a column), else a single value
- * - stat: one figure computed from a column, stations["pm10"].mean()
  */
 export type SelectionRef =
   | { kind: 'column'; dataset: string; column: string }
   | { kind: 'json'; dataset: string; path: string[] }
-  | { kind: 'stat'; dataset: string; column: string; agg: string }
 
 /**
  * A named selection made in the Select tab: a column ("temperature") or a single value ("total").

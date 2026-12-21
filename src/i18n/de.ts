@@ -19,7 +19,7 @@ export const de: Messages = {
     atStart: 'Am Anfang',
     after: 'Nach {type}: {label}',
     separateData: 'Laden in einem eigenen Datenblock',
-    separateDataHint: 'Das Journal erhält einen Datenblock mit der Erkundungsaufgabe für jeden Datensatz.',
+    separateDataHint: 'Das Journal erhält einen Datenblock, der die Datensätze lädt, mit einer Vorschau für jeden.',
     perPipeline: 'Ein Analyseblock pro Pipeline',
     perPipelineHint: 'Jede „verwende Datensatz“-Pipeline wird ein eigener Block mit eigener Interpretation.',
     runNow: 'Die neuen Blöcke gleich ausführen',
@@ -93,7 +93,7 @@ export const de: Messages = {
     subtitlePlaceholder: 'Worum geht es in diesem Journal? (Untertitel)',
     authorPlaceholder: 'Autor*in',
     starterText:
-      '## Fragestellung\nWas möchtest du herausfinden? Schreibe hier deine Forschungsfrage auf.\n\nFüge unten zuerst Daten hinzu und **untersuche** sie, bevor du sie analysierst.',
+      '## Fragestellung\nWas möchtest du herausfinden? Schreibe hier deine Forschungsfrage auf.\n\nFüge unten zuerst Daten hinzu und schau sie dir genau an, bevor du sie analysierst.',
   },
 
   menu: {
@@ -138,10 +138,6 @@ export const de: Messages = {
     label: 'Arbeitsablauf',
     steps: {
       data: { title: 'Daten laden', hint: 'Klicke im Datenblock auf Ausführen. Wähle ein anderes Beispiel oder ziehe einen Datei- oder URL-Block hinein.' },
-      inspect: {
-        title: 'Untersuchen',
-        hint: 'Beantworte die Erkundungsfragen zu jedem Datensatz: Umfang, Spaltentypen, fehlende Werte.',
-      },
       analyse: { title: 'Analysieren', hint: 'Füge einen Analyseblock hinzu, baue eine Pipeline aus Blöcken und führe sie aus.' },
       story: { title: 'Geschichte erzählen', hint: 'Erkläre, was du siehst: Füge Textblöcke und Interpretationen hinzu.' },
       share: { title: 'Teilen', hint: 'Prüfe die Vorschau, erstelle dann einen Link und teile dein Journal.' },
@@ -214,11 +210,7 @@ export const de: Messages = {
   inspect: {
     resize: 'Höhe der Datenansicht ändern',
     tabs: {
-      check: 'Erkundungsaufgabe',
-      overview: 'Überblick',
-      columns: 'Spalten',
       preview: 'Vorschau',
-      map: 'Karte',
       structure: 'Struktur',
       select: 'Auswählen',
     },
@@ -260,93 +252,16 @@ export const de: Messages = {
       added: 'Zum Datenblock hinzugefügt: {names}. Verwende sie aus der Werkzeugleiste der Analyse („Daten“ und „Werte“).',
       existing: 'Blöcke aus diesem Datensatz',
       remove: 'Block {name} entfernen',
-      statTitle: 'Ein einzelner Wert aus einer Spalte',
-      statHint: 'z. B. der Mittelwert einer Spalte, zum Vergleichen oder Rechnen.',
-      statAgg: 'Wert',
-      statColumn: 'Spalte',
     },
-    progress: '{done} von {total} beantwortet',
-    answerPlaceholder: 'Deine Antwort',
-    check: 'Prüfen',
-    tryAgain: 'Noch nicht ganz. Schau dir die Reiter oben noch einmal an und versuche es erneut.',
-    allDone: 'Super, du kennst deine Daten! Füge jetzt unten einen Analyseblock hinzu und erkunde sie.',
-    questions: {
-      rows: {
-        question: 'Wie viele Zeilen (Beobachtungen) hat der Datensatz?',
-        hint: 'Jede Zeile ist eine Beobachtung, z. B. eine Station, ein Tag oder eine Fläche.',
-        explanation:
-          'Richtig! Die Anzahl der Zeilen zeigt, wie viele Belege du hast. Kleine Datensätze musst du vorsichtig interpretieren.',
-      },
-      numeric: {
-        question: 'Welche dieser Spalten enthält Zahlen, mit denen man rechnen kann?',
-        hint: 'Achte auf die farbigen Typ-Kennzeichnungen im Reiter Spalten.',
-        explanation:
-          'Richtig! Mit Zahlenspalten kann man Mittelwerte und Summen berechnen oder sie auf einer Achse darstellen. Kategorien und Texte werden stattdessen gezählt oder gruppiert.',
-      },
-      missing: {
-        question: 'Welche Spalte hat die meisten fehlenden Werte?',
-        hint: 'Fehlende Werte sind leere Zellen. Der Reiter Spalten zeigt, wie viele jede Spalte hat.',
-        explanation:
-          'Richtig! Fehlende Werte können Ergebnisse verfälschen. Du kannst sie mit dem Block „entferne Zeilen mit fehlendem …“ entfernen.',
-      },
-      hasMissing: {
-        question: 'Enthält der Datensatz fehlende Werte?',
-        hint: 'Schau in den Reiter Überblick.',
-        explanation: 'Richtig! Dieser Datensatz ist vollständig, was bei echten Daten selten ist.',
-      },
-      geometry: {
-        question: 'Welche Art von Geometrie enthält der Datensatz?',
-        hint: 'Raumbezogene Daten beschreiben Orte als Punkte, Linien oder Flächen (Polygone). Schau in den Reiter Karte.',
-        explanation:
-          'Richtig! Punkte markieren Orte, Polygone beschreiben Flächen. Die Geometrie bestimmt, welche räumlichen Operationen sinnvoll sind.',
-      },
-    },
-    rows: 'Zeilen',
-    rowsHint: 'Beobachtungen',
-    columns: 'Spalten',
-    columnsHint: 'Variablen',
-    missingCells: 'Fehlende Werte',
-    missingHint: 'leere Zellen',
-    spatial: 'Räumlich',
-    spatialHint: 'keine Koordinaten gefunden',
-    crs: 'Koordinatensystem',
-    crsHint: 'wie Koordinaten angegeben sind',
-    layersInFile: 'Ebenen in dieser Datei:',
-    kindsPresent: 'Spaltentypen:',
-    missingOf: '{missing} fehlend ({share} %)',
-    uniqueValues: '{unique} verschiedene Werte',
-    min: 'Min',
-    max: 'Max',
-    mean: 'Mittel',
-    median: 'Median',
-    std: 'Std.-Abw.',
   },
 
   kinds: {
-    number: {
-      label: 'Zahl',
-      explanation: 'Zahlenwerte, mit denen man rechnen kann: Mittelwerte, Summen oder als Achse in einem Diagramm.',
-    },
-    category: {
-      label: 'Kategorie',
-      explanation: 'Wenige sich wiederholende Werte (z. B. Stationstyp). Gut zum Gruppieren und Einfärben.',
-    },
-    text: {
-      label: 'Text',
-      explanation: 'Freitext oder Kennungen, die (fast) in jeder Zeile anders sind, z. B. Namen oder IDs.',
-    },
-    date: {
-      label: 'Datum',
-      explanation: 'Zeitpunkte. Nützlich für Liniendiagramme und zum Filtern von Zeiträumen.',
-    },
-    boolean: {
-      label: 'ja/nein',
-      explanation: 'Nur zwei mögliche Werte: wahr oder falsch.',
-    },
-    geometry: {
-      label: 'Geometrie',
-      explanation: 'Lage oder Form jeder Zeile (Punkt, Linie oder Polygon). Dadurch werden die Daten räumlich.',
-    },
+    number: { label: 'Zahl' },
+    category: { label: 'Kategorie' },
+    text: { label: 'Text' },
+    date: { label: 'Datum' },
+    boolean: { label: 'ja/nein' },
+    geometry: { label: 'Geometrie' },
   },
 
   outputs: {
@@ -612,7 +527,7 @@ export const de: Messages = {
     title: 'Luftqualität in der Stadt',
     subtitle: 'Ein Beispieljournal: Wo ist die Feinstaubbelastung am höchsten?',
     intro:
-      '## Fragestellung\nIst die Luft an stark befahrenen Straßen schlechter? Wir betrachten Feinstaub (PM10), gemessen von Stationen verschiedener Typen.\n\nZuerst laden wir die Stationsdaten und **untersuchen** sie: Wie viele Stationen, welche Spalten, fehlen Werte?',
+      '## Fragestellung\nIst die Luft an stark befahrenen Straßen schlechter? Wir betrachten Feinstaub (PM10), gemessen von Stationen verschiedener Typen.\n\nZuerst laden wir die Stationsdaten und schauen sie uns in der Vorschau an: Wie viele Stationen, welche Spalten, fehlen Werte?',
     afterInspection:
       '## Stationstypen vergleichen\nJede Station hat einen *Typ*: traffic (Verkehr), urban (städtisch), suburban (Stadtrand) oder rural (ländlich). Wir gruppieren die Stationen nach Typ und berechnen den mittleren PM10-Wert.',
     stationsTitle: 'Stationsdaten',

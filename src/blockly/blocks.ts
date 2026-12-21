@@ -708,7 +708,7 @@ const withReference = (block: Blockly.Block) => {
 /** Called after a block's reference was loaded (e.g. to show where a selection points to). */
 const onReferenceLoaded = new WeakMap<Blockly.Block, () => void>()
 
-/** "stations › temperature", "osem › boxes › each › title", "mean of stations › pm10". */
+/** "stations › temperature", "osem › boxes › each › title". */
 const describeReference = (ref: SelectionRef) => {
   const t = getMessages().blocks
   switch (ref.kind) {
@@ -716,8 +716,6 @@ const describeReference = (ref: SelectionRef) => {
       return `${ref.dataset} › ${ref.column}`
     case 'json':
       return `${ref.dataset} › ${describePath(ref.path, t.eachItem, t.wholeFile)}`
-    case 'stat':
-      return `${t.agg[ref.agg as keyof typeof t.agg] ?? ref.agg} ${ref.dataset} › ${ref.column}`
   }
 }
 

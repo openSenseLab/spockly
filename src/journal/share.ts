@@ -2,15 +2,10 @@ import type { CellOutput, DatasetProfile, Journal, PublishedCell, PublishedJourn
 
 const SHARED_TABLE_ROWS = 100
 const SHARED_PREVIEW_ROWS = 10
-const SHARED_MAP_PREVIEW = 300
 
 const compactProfile = (profile: DatasetProfile): DatasetProfile => ({
   ...profile,
   preview: profile.preview.slice(0, SHARED_PREVIEW_ROWS),
-  mapPreview: profile.mapPreview && {
-    ...profile.mapPreview,
-    features: profile.mapPreview.features.slice(0, SHARED_MAP_PREVIEW),
-  },
 })
 
 const compactOutput = (output: CellOutput): CellOutput => {

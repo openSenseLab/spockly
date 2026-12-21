@@ -21,7 +21,6 @@ export const createCell = (type: CellType): Cell => {
     code: '',
     outputs: [],
     note: '',
-    solved: {},
   }
 }
 
@@ -121,7 +120,6 @@ export const useJournalStore = create<JournalState>()(
                 id: newId(),
                 title: `${original.title} ${getMessages().cells.copySuffix}`,
                 outputs: [],
-                solved: {},
                 workspace: original.workspace ? structuredClone(original.workspace) : null,
               }
         cells.splice(index + 1, 0, copy)

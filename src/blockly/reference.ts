@@ -19,13 +19,6 @@ export const referenceCode = (ref: SelectionRef, name: string, current?: string)
       return ref.path.includes(EACH)
         ? `pd.Series(${pythonRows(`${dataset}_json`, { path: ref.path, shape: 'values' })}, name=${str(name)})`
         : pythonAt(`${dataset}_json`, ref.path)
-    case 'stat': {
-      const values = `${dataset}[${str(ref.column)}]`
-      if (ref.agg === 'count') return ref.column ? `int(${values}.count())` : `len(${dataset})`
-      if (ref.agg === 'nunique') return `int(${values}.nunique())`
-      if (ref.agg === 'first') return `${values}.dropna().iloc[0]`
-      return `${values}.${ref.agg}()`
-    }
   }
 }
 
@@ -34,7 +27,7 @@ export const referenceNeedsPandas = (ref: SelectionRef) => ref.kind === 'json' &
 
 export const isSelectionRef = (value: unknown): value is SelectionRef => {
   const ref = value as Partial<SelectionRef> | null
-  return !!ref && typeof ref.dataset === 'string' && (ref.kind === 'column' || ref.kind === 'json' || ref.kind === 'stat')
+  return !!ref && typeof ref.dataset === 'string' && (ref.kind === 'column' || ref.kind === 'json')
 }
 
 /**
