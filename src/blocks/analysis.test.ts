@@ -125,6 +125,32 @@ describe('advice on a time chart that mixes quantities', () => {
   it('says nothing when the lines are one quantity, e.g. stations (Python found none to mix)', () => {
     expect(adviceFor(chart(), { zeige: ran() })).toBeNull()
   })
+
+  /** The chart's data with createdAt and value as pandas keeps them. */
+  const kinds = (createdAt: string, value: string): Snapshot => ({
+    art: 'tabelle',
+    spalten: ['createdAt', 'value', 'sensor_title'],
+    typen: { createdAt, value, sensor_title: 'object' },
+    zeilen: [['2026-12-21T12:25:08.028Z', 10.9, 'Temperatur']],
+    anzahl: 1440,
+  })
+
+  it('says why the chart stays empty when the time is still text, and which block makes it a date', () => {
+    const text = adviceFor(chart(), { zeige: kinds('object', 'float64') })!
+    expect(text).toContain('„createdAt“ ist noch Text, kein Datum – darum bleibt der Zeitverlauf leer.')
+    expect(text).toContain('„mach aus createdAt ein Datum“ (unter „Allgemeine Blöcke“) in den Datensatz „auswertung“')
+  })
+
+  it('says why the chart only counts rows when the value is still text, and both when both are', () => {
+    expect(adviceFor(chart(), { zeige: kinds('datetime64[ns, UTC]', 'object') })).toContain('„mach aus value eine Zahl“')
+    const both = adviceFor(chart(), { zeige: kinds('object', 'object') })!
+    expect(both).toContain('ein Datum')
+    expect(both).toContain('eine Zahl')
+  })
+
+  it('says nothing about the columns once they are a date and a number', () => {
+    expect(adviceFor(chart(), { zeige: kinds('datetime64[ns, UTC]', 'float64') })).toBeNull()
+  })
 })
 
 describe('advice on a summary that adds up different quantities', () => {

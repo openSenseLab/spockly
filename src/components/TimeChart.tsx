@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Box, Button, Flex, Select, Table, Text } from '@radix-ui/themes'
+import { Box, Button, Callout, Flex, Select, Table, Text } from '@radix-ui/themes'
 
 import { niceTicks, parseTime, stepsFor, timeColumnsOf, timeSeriesOf, type Series, type SeriesStat, type TimeStep } from '../core/timeseries'
+import { chartColumnProblems } from '../core/chartColumns'
 import type { ColumnMeta, DataTable } from '../core/types'
 import { formatDate, formatNumber, lang, pick, t } from '../i18n'
 
@@ -58,6 +59,7 @@ export function TimeChart({
   groupBy,
   quantities,
   mixed,
+  chosenColumns,
 }: {
   table: DataTable
   hidden: ReadonlySet<string>
@@ -65,6 +67,8 @@ export function TimeChart({
   quantities?: Record<string, string> | null
   /** Each line mixes these quantities (e.g. a line per station over all sensors): [column, its values]. */
   mixed?: [string, string[]] | null
+  /** The columns the block chose, and its dataset: to say why they can't be drawn, if so. */
+  chosenColumns?: { time?: string | null; value?: string | null; dataset: string }
 }) {
   const measures = useMemo(() => table.columns.filter((c) => c.semanticType === 'measurement' && !hidden.has(c.name)), [table, hidden])
   const [chosen, setChosen] = useState<string | undefined>(undefined)
@@ -108,7 +112,21 @@ export function TimeChart({
         : null,
     [table, measure, counting, stat, shownStep, choice, time, groupBy, split],
   )
-  if (!choice || !data) return null
+  const problems = chosenColumns
+    ? chartColumnProblems((name) => {
+        const column = table.columns.find((c) => c.name === name)
+        return column && (column.dataType === 'date' ? 'date' : column.dataType === 'number' ? 'number' : 'other')
+      }, chosenColumns)
+    : { time: null, value: null }
+  const problem = (texts: (string | null)[]) => (
+    <Callout.Root color="amber" size="1" role="status">
+      {texts.filter(Boolean).map((text) => (
+        <Callout.Text key={text}>{text}</Callout.Text>
+      ))}
+    </Callout.Root>
+  )
+  // Nothing to draw: say why instead of an empty card.
+  if (!choice || !data) return problems.time || problems.value ? problem([problems.time, problems.value]) : null
 
   const { points, series } = data
   const plotW = width - MARGIN.left - MARGIN.right
@@ -321,6 +339,7 @@ export function TimeChart({
 
   return (
     <Flex direction="column" gap="2">
+      {problems.value && problem([problems.value])}
       <Flex gap="2" wrap="wrap" align="center" role="group" aria-label={t('chart.shows')}>
         <Text size="1" color="gray">
           {t('chart.shows')}

@@ -235,6 +235,8 @@ export const en: Record<keyof typeof de, string> = {
   'map.zoomForSymbols': 'zoom in to see the symbols',
   'map.tinyAreas': '{count} small areas as dots – zoom in for their outlines',
   'map.howToMove': 'drag the map with the mouse; after a click into the map the wheel zooms',
+  'chart.timeNotDate': '"{column}" is still text, not a date, so the time chart stays empty. Put "make {column} a date" (under "{general}") into the dataset "{dataset}".',
+  'chart.valueNotNumber': '"{column}" is still text, not a number, so the time chart cannot show the values, only the number of rows. Put "make {column} a number" (under "{general}") into the dataset "{dataset}".',
   'chart.title': 'Over time',
   'chart.shows': 'Shows:',
   'chart.rowCount': 'Number of rows',

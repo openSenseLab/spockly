@@ -10,7 +10,9 @@
 import type * as Blockly from 'blockly'
 
 import type { Snapshot } from '../core/fromPython'
+import { chartColumnProblems } from '../core/chartColumns'
 import { say, sourceOf } from './errors'
+import { isDateType, isNumberType } from './fields'
 import { datasetNameOf, datasetOf, stepBefore } from './program'
 import { SUMMARISE, SUMMARISE_TIME } from './analysis'
 import { JSON_TABLE } from './steps'
@@ -23,7 +25,7 @@ export interface Advice {
 
 /** Advice for one block after the last run, or null: only for blocks that ran. */
 export function adviceFor(block: Blockly.Block, snapshots: Record<string, Snapshot>): string | null {
-  if (block.type === VIEW_CHART) return mixedQuantities(block, snapshots[block.id])
+  if (block.type === VIEW_CHART) return chartColumns(block, snapshots[block.id]) ?? mixedQuantities(block, snapshots[block.id])
   if ((block.type === SUMMARISE || block.type === SUMMARISE_TIME) && snapshots[block.id]) return summaryMixes(block, snapshots)
   if (block.type !== JSON_TABLE || !snapshots[block.id]) return null
   const before = stepBefore(block)
@@ -40,6 +42,22 @@ export function adviceFor(block: Blockly.Block, snapshots: Record<string, Snapsh
   if (!one) return null
   if (/"type":\s*"(FeatureCollection|Feature)"|"features":/.test(data.text)) return say('advice.geojson', { name })
   return say('advice.notList', { name })
+}
+
+/**
+ * The time chart's time or value still text (createdAt and value come as text from openSenseMap):
+ * the chart stays empty, or only counts rows. Its Zwischenstand is the data it got, with pandas' types.
+ */
+function chartColumns(block: Blockly.Block, snapshot: Snapshot | undefined): string | null {
+  if (snapshot?.art !== 'tabelle' || snapshot.anzahl === 0) return null
+  const kindOf = (column: string) => {
+    const dtype = snapshot.typen[column]
+    if (!snapshot.spalten.includes(column) || dtype === undefined) return undefined
+    return isDateType(dtype) ? 'date' : isNumberType(dtype) ? 'number' : 'other'
+  }
+  const field = (name: string) => String(block.getFieldValue(name) ?? '')
+  const problems = chartColumnProblems(kindOf, { time: field('TIME'), value: field('VALUE'), dataset: field('DATASET') })
+  return [problems.time, problems.value].filter(Boolean).join('\n') || null
 }
 
 /**

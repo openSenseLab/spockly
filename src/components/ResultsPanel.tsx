@@ -56,7 +56,7 @@ function ViewCard({ view, workspace }: { view: View; workspace?: Blockly.Workspa
           <DataPreview columns={raw.spalten} types={raw.typen} rows={raw.zeilen.slice(0, TABLE_ROWS)} total={raw.anzahl} />
         )}
         {kind === 'karte' && <MapPreview table={table} hidden={NONE_HIDDEN} />}
-        {kind === 'zeitverlauf' && <TimeChart table={table} hidden={NONE_HIDDEN} groupBy={options.je ?? undefined} quantities={options.groessen} mixed={options.gemischt} />}
+        {kind === 'zeitverlauf' && <TimeChart table={table} hidden={NONE_HIDDEN} groupBy={options.je ?? undefined} quantities={options.groessen} mixed={options.gemischt} chosenColumns={{ time: options.zeit, value: options.wert, dataset: title }} />}
       </Flex>
     </Card>
   )

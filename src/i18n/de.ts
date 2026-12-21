@@ -236,6 +236,8 @@ export const de = {
   'map.zoomForSymbols': 'näher heranzoomen, um die Symbole zu sehen',
   'map.tinyAreas': '{count} kleine Flächen als Punkte – heranzoomen für die Umrisse',
   'map.howToMove': 'Karte mit der Maus ziehen; nach einem Klick in die Karte zoomt das Mausrad',
+  'chart.timeNotDate': '„{column}“ ist noch Text, kein Datum – darum bleibt der Zeitverlauf leer. Setz „mach aus {column} ein Datum“ (unter „{general}“) in den Datensatz „{dataset}“.',
+  'chart.valueNotNumber': '„{column}“ ist noch Text, keine Zahl – darum kann der Zeitverlauf die Werte nicht zeigen, nur die Anzahl der Zeilen. Setz „mach aus {column} eine Zahl“ (unter „{general}“) in den Datensatz „{dataset}“.',
   'chart.title': 'Zeitverlauf',
   'chart.shows': 'Zeigt:',
   'chart.rowCount': 'Anzahl der Zeilen',
