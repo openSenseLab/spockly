@@ -47,17 +47,19 @@ const aggOptions = (t: BlockMessages, withCount: boolean): [string, string][] =>
   [t.agg.nunique, 'nunique'],
 ]
 
-/** Blocks whose inputs sit outside, one per row: the column blocks plugged in read like a list. */
-const EXTERNAL_INPUTS = ['spk_show_chart', 'spk_show_stat']
+/** The "Show" blocks: inputs sit outside, one per row, so the blocks plugged in read like a list. */
+const EXTERNAL_INPUTS = ['spk_show_chart', 'spk_show_stat', 'spk_show_map', 'spk_map_layer']
 
 /** Each block reads its texts from the active language when it is created. */
 const define = (type: string, build: (t: BlockMessages) => Json, setup?: (block: Blockly.Block) => void) => {
   Blockly.Blocks[type] = {
     init(this: Blockly.Block) {
       const json = build(getMessages().blocks)
-      // Blocks with slots keep them inline, so they read like a sentence with gaps.
-      const slots = !EXTERNAL_INPUTS.includes(type) && (VALUE_SLOTS[type] || JSON.stringify(json).includes('"input_value"'))
-      this.jsonInit(slots ? { inputsInline: true, ...json } : json)
+      // Blocks with slots keep them inline, so they read like a sentence with gaps. The "Show"
+      // blocks are set to external explicitly: left unset, Blockly picks inline for them too.
+      const external = EXTERNAL_INPUTS.includes(type)
+      const slots = !external && (VALUE_SLOTS[type] || JSON.stringify(json).includes('"input_value"'))
+      this.jsonInit(external ? { inputsInline: false, ...json } : slots ? { inputsInline: true, ...json } : json)
       addDefaultShadows(this)
       setup?.(this)
     },
