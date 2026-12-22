@@ -711,6 +711,71 @@ const yAxes = (block: Blockly.Block) => {
   shape([])
 }
 
+define('spk_show_map', (t) =>
+  step(COLOURS.output, {
+    message0: t.showMap,
+    args0: [colourSlot('COLOR')],
+    message1: t.chartTitle,
+    args1: [input('TITLE', '')],
+    tooltip: t.showMapTip,
+  }),
+)
+
+define('spk_map', (t) =>
+  step(COLOURS.output, {
+    message0: t.map,
+    args0: [input('TITLE', '')],
+    message1: t.mapBasemap,
+    args1: [
+      dropdown('BASEMAP', [
+        [t.basemaps.light, 'light'],
+        [t.basemaps.osm, 'osm'],
+        [t.basemaps.topo, 'topo'],
+        [t.basemaps.satellite, 'satellite'],
+      ]),
+    ],
+    message2: '%1',
+    args2: [{ type: 'input_statement', name: 'LAYERS', check: 'layer' }],
+    tooltip: t.mapTip,
+  }),
+)
+
+define('spk_map_layer', (t) => ({
+  message0: t.mapLayer,
+  args0: [
+    datasetSlot('DATASET'),
+    dropdown('STYLE', [
+      [t.mapStyles.auto, 'auto'],
+      [t.mapStyles.points, 'points'],
+      [t.mapStyles.bubbles, 'bubbles'],
+      [t.mapStyles.areas, 'areas'],
+      [t.mapStyles.lines, 'lines'],
+    ]),
+  ],
+  message1: t.mapLayerColor,
+  args1: [colourSlot('COLOR')],
+  message2: t.mapLayerSize,
+  args2: [columnSlot('SIZE')],
+  message3: t.mapLayerLabel,
+  args3: [columnSlot('LABEL')],
+  previousStatement: 'layer',
+  nextStatement: 'layer',
+  colour: COLOURS.output,
+  tooltip: t.mapLayerTip,
+}))
+
+define('spk_show_stat', (t) =>
+  step(COLOURS.output, {
+    message0: t.showStat,
+    args0: [
+      dropdown('AGG', aggOptions(t, true)),
+      columnSlot('COLUMN'),
+      input('LABEL', ''),
+    ],
+    tooltip: t.showStatTip,
+  }),
+)
+
 // --- Columns, datasets and values -------------------------------------------
 // One small block per column ("pm10"), dataset ("stations") and taken value ("total"),
 // offered in the toolbox. They plug into the slots of the analysis blocks.
