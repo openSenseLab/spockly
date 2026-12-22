@@ -60,7 +60,8 @@ const buildSpec = (chart: Chart) => {
 /** Shared look for every chart: palette, font and recessive axes (merged into Altair's specs too). */
 const THEME = {
   font: 'Mulish Variable, Muli, system-ui, sans-serif',
-  axis: { gridColor: '#e4e4df', domainColor: '#d0d0c9', tickColor: '#d0d0c9', labelColor: '#55554f', titleColor: '#55554f' },
+  // labelOverlap: labels that would overlap are left out (e.g. many categories or times).
+  axis: { gridColor: '#e4e4df', domainColor: '#d0d0c9', tickColor: '#d0d0c9', labelColor: '#55554f', titleColor: '#55554f', labelOverlap: true },
   legend: { labelColor: '#55554f', titleColor: '#55554f' },
   title: { color: '#3f3f3c', fontWeight: 600, anchor: 'start' as const },
   range: { category: CATEGORICAL },
@@ -80,7 +81,9 @@ export function VegaView({ spec }: { spec: object }) {
     let finalize: (() => void) | undefined
     import('vega-embed').then(async ({ default: embed }) => {
       if (disposed || !hostRef.current) return
-      const result = await embed(hostRef.current, { height: 300, ...spec } as never, {
+      // Combined charts (e.g. stacked panels) set the height of each panel themselves.
+      const combined = ['vconcat', 'hconcat', 'concat', 'facet'].some((key) => key in spec)
+      const result = await embed(hostRef.current, (combined ? spec : { height: 300, ...spec }) as never, {
         actions: { export: true, source: false, compiled: false, editor: false },
         renderer: 'svg',
         config: THEME as never,

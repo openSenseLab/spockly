@@ -12,6 +12,7 @@ import type { SelectionRef } from '../journal/types'
 import { SELECT_BLOCK, isSelectionRef, referenceOf, setReference, type Reference } from './reference'
 import { COLOUR_CHECK, COLUMN_BLOCK, COLUMN_CHECK, DATASET_BLOCK, DATASET_CHECK, colourSlot, columnSlot, datasetSlot } from './selection'
 import { VALUE_SLOTS, addDefaultShadows, valueSlot } from './valueInputs'
+import { newId } from '../utils/id'
 
 /** Block colours: blue and green from the Geoinformatik palette; white labels stay readable on all. */
 export const COLOURS = {
@@ -568,93 +569,147 @@ define('spk_show_summary', (t) =>
   step(COLOURS.output, { message0: t.showSummary, tooltip: t.showSummaryTip }),
 )
 
-define('spk_show_chart', (t) =>
-  step(COLOURS.output, {
-    message0: t.showChart,
-    args0: [
-      dropdown('KIND', [
-        [t.charts.bar, 'bar'],
-        [t.charts.line, 'line'],
-        [t.charts.scatter, 'scatter'],
-        [t.charts.histogram, 'histogram'],
-      ]),
-    ],
-    message1: t.chartX,
-    args1: [columnSlot('X')],
-    message2: t.chartY,
-    args2: [columnSlot('Y')],
-    message3: t.chartColor,
-    args3: [colourSlot('COLOR')],
-    message4: t.chartTitle,
-    args4: [input('TITLE', '')],
-    tooltip: t.showChartTip,
-  }),
+// Small round + / − buttons for blocks whose rows can be added and removed.
+const buttonIcon = (path: string) =>
+  `data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.5" fill="#fff" fill-opacity=".25"/><path d="${path}" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>`,
+  )}`
+const PLUS_ICON = buttonIcon('M8 4.5v7M4.5 8h7')
+/** A text gap for an axis label: type a label or plug in a value block. */
+const labelSlot = (name: string) => ({ type: 'input_value', name, check: 'String' })
+const MINUS_ICON = buttonIcon('M4.5 8h7')
+
+define(
+  'spk_show_chart',
+  (t) =>
+    step(COLOURS.output, {
+      message0: t.showChart,
+      args0: [
+        dropdown('KIND', [
+          [t.charts.bar, 'bar'],
+          [t.charts.line, 'line'],
+          [t.charts.scatter, 'scatter'],
+          [t.charts.histogram, 'histogram'],
+        ]),
+      ],
+      message1: t.chartX,
+      args1: [columnSlot('X')],
+      message2: t.chartLabel,
+      args2: [labelSlot('X_LABEL')],
+      message3: t.chartY,
+      args3: [columnSlot('Y')],
+      message4: t.chartLabel,
+      args4: [labelSlot('Y_LABEL')],
+      // The + adds another y axis (with its label), inserted above this row.
+      message5: '%1 %2',
+      args5: [{ type: 'field_image', name: 'ADD_Y', src: PLUS_ICON, width: 16, height: 16, alt: t.chartAddY }, { type: 'input_dummy', name: 'Y_ADD' }],
+      // Only shown with two or more y axes.
+      message6: `${t.chartLayout} %2`,
+      args6: [
+        dropdown('LAYOUT', [
+          [t.chartLayouts.together, 'together'],
+          [t.chartLayouts.stacked, 'stacked'],
+        ]),
+        { type: 'input_dummy', name: 'LAYOUT_ROW' },
+      ],
+      message7: t.chartColor,
+      args7: [colourSlot('COLOR')],
+      message8: t.chartTitle,
+      args8: [input('TITLE', '')],
+      tooltip: t.showChartTip,
+    }),
+  (block) => yAxes(block),
 )
 
-define('spk_show_map', (t) =>
-  step(COLOURS.output, {
-    message0: t.showMap,
-    args0: [colourSlot('COLOR')],
-    message1: t.chartTitle,
-    args1: [input('TITLE', '')],
-    tooltip: t.showMapTip,
-  }),
-)
+/** Extra state of "show chart": the input names of the extra y axes, in order ({ yAxes: 3 } is an older count). */
+type YAxesState = { yAxes?: string[] | number; labels?: Record<string, string> } | null
 
-define('spk_map', (t) =>
-  step(COLOURS.output, {
-    message0: t.map,
-    args0: [input('TITLE', '')],
-    message1: t.mapBasemap,
-    args1: [
-      dropdown('BASEMAP', [
-        [t.basemaps.light, 'light'],
-        [t.basemaps.osm, 'osm'],
-        [t.basemaps.topo, 'topo'],
-        [t.basemaps.satellite, 'satellite'],
-      ]),
-    ],
-    message2: '%1',
-    args2: [{ type: 'input_statement', name: 'LAYERS', check: 'layer' }],
-    tooltip: t.mapTip,
-  }),
-)
+/**
+ * "show chart" takes several y axes to compare columns (e.g. temperature and humidity over
+ * time): + adds a row, the − of a row removes it. Each extra row has a stable input name
+ * (Y_1a2b3c4d, its label Y_1a2b3c4d_LABEL), so removing one moves no blocks between rows and
+ * undo puts everything back where it was.
+ */
+const yAxes = (block: Blockly.Block) => {
+  const t = getMessages().blocks
+  const axisLabel = t.chartY.replace('%1', '').trim()
+  const labelLabel = t.chartLabel.replace('%1', '').trim()
+  let extra: string[] = []
 
-define('spk_map_layer', (t) => ({
-  message0: t.mapLayer,
-  args0: [
-    datasetSlot('DATASET'),
-    dropdown('STYLE', [
-      [t.mapStyles.auto, 'auto'],
-      [t.mapStyles.points, 'points'],
-      [t.mapStyles.bubbles, 'bubbles'],
-      [t.mapStyles.areas, 'areas'],
-      [t.mapStyles.lines, 'lines'],
-    ]),
-  ],
-  message1: t.mapLayerColor,
-  args1: [colourSlot('COLOR')],
-  message2: t.mapLayerSize,
-  args2: [columnSlot('SIZE')],
-  message3: t.mapLayerLabel,
-  args3: [columnSlot('LABEL')],
-  previousStatement: 'layer',
-  nextStatement: 'layer',
-  colour: COLOURS.output,
-  tooltip: t.mapLayerTip,
-}))
+  const addRow = (name: string, label = '') => {
+    const remove = new Blockly.FieldImage(MINUS_ICON, 16, 16, t.chartRemoveY, () => removeRow(name))
+    block.appendValueInput(name).setCheck(COLUMN_CHECK).appendField(axisLabel).appendField(remove)
+    block.appendValueInput(`${name}_LABEL`).setCheck('String').appendField(labelLabel)
+    block.getInput(`${name}_LABEL`)!.connection!.setShadowState({ type: 'text', fields: { TEXT: label } })
+  }
 
-define('spk_show_stat', (t) =>
-  step(COLOURS.output, {
-    message0: t.showStat,
-    args0: [
-      dropdown('AGG', aggOptions(t, true)),
-      columnSlot('COLUMN'),
-      input('LABEL', ''),
-    ],
-    tooltip: t.showStatTip,
-  }),
-)
+  /** Make the rows match `names`: drop the others, add the missing ones, keep the order. */
+  const shape = (names: string[], labels: Record<string, string> = {}) => {
+    for (const name of extra.filter((old) => !names.includes(old))) {
+      block.removeInput(name)
+      block.removeInput(`${name}_LABEL`)
+    }
+    for (const name of names.filter((wanted) => !block.getInput(wanted))) addRow(name, labels[name])
+    for (const name of names) {
+      block.moveInputBefore(name, 'Y_ADD')
+      block.moveInputBefore(`${name}_LABEL`, 'Y_ADD')
+    }
+    extra = [...names]
+    block.getInput('LAYOUT_ROW')?.setVisible(extra.length > 0)
+    if (block.rendered) (block as Blockly.BlockSvg).render()
+  }
+
+  const state = (): YAxesState => (extra.length ? { yAxes: [...extra] } : null)
+  /**
+   * For undo: the state plus the labels typed into the rows' text gaps. A removed row's text
+   * gap is created anew on undo, so its text has to come back from here.
+   */
+  const undoState = () => {
+    const labels: Record<string, string> = {}
+    for (const name of extra) {
+      const target = block.getInputTargetBlock(`${name}_LABEL`)
+      if (target?.isShadow() && target.getFieldValue('TEXT')) labels[name] = String(target.getFieldValue('TEXT'))
+    }
+    return JSON.stringify({ ...(state() ?? {}), ...(Object.keys(labels).length ? { labels } : {}) })
+  }
+  /** Change the rows as one undoable step: the block changes plus the new shape. */
+  const change = (edit: () => void) => {
+    if (!block.isEditable() || block.isInFlyout) return
+    const before = undoState()
+    Blockly.Events.setGroup(true)
+    try {
+      edit()
+      Blockly.Events.fire(new Blockly.Events.BlockChange(block, 'mutation', null, before, undoState()))
+    } finally {
+      Blockly.Events.setGroup(false)
+    }
+  }
+
+  const removeRow = (name: string) =>
+    change(() => {
+      // Unplug first (a move event), so undo plugs the blocks back into this row.
+      for (const input of [name, `${name}_LABEL`]) {
+        const target = block.getInputTargetBlock(input)
+        if (target && !target.isShadow()) {
+          target.unplug()
+          target.dispose()
+        }
+      }
+      shape(extra.filter((other) => other !== name))
+    })
+
+  ;(block.getField('ADD_Y') as Blockly.FieldImage | null)?.setOnClickHandler(() => change(() => shape([...extra, `Y_${newId().slice(0, 8)}`])))
+
+  const mixin = block as Blockly.Block & { saveExtraState: () => YAxesState; loadExtraState: (state: YAxesState) => void }
+  mixin.saveExtraState = state
+  mixin.loadExtraState = (saved) => {
+    const yAxes = saved?.yAxes
+    // Older form: a count of rows.
+    const names = Array.isArray(yAxes) ? yAxes : typeof yAxes === 'number' ? Array.from({ length: Math.max(0, yAxes - 1) }, (_, i) => `Y${i + 2}`) : []
+    shape(names, saved?.labels)
+  }
+  shape([])
+}
 
 // --- Columns, datasets and values -------------------------------------------
 // One small block per column ("pm10"), dataset ("stations") and taken value ("total"),

@@ -24,6 +24,11 @@ export const VALUE_SLOTS: Record<string, Slot[]> = {
   spk_distance: [numberSlot('LAT', 51.96), numberSlot('LON', 7.63)],
   spk_buffer: [numberSlot('METRES', 500)],
   spk_grid: [numberSlot('KM', 1)],
+  // Axis labels of a chart: empty means the column name.
+  spk_show_chart: [
+    { input: 'X_LABEL', check: ['String'], shadow: 'text', value: '' },
+    { input: 'Y_LABEL', check: ['String'], shadow: 'text', value: '' },
+  ],
 }
 
 const slotOf = (type: string, input: string) => VALUE_SLOTS[type]?.find((slot) => slot.input === input)

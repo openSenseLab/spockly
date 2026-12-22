@@ -69,13 +69,71 @@ export const formatOf = (source: string, content?: string): DataFormat => {
   return 'json'
 }
 
+/** The separator of a CSV file, guessed from its first line: comma, semicolon or tab. */
+const csvSeparator = (content: string): ',' | ';' | '\t' => {
+  const firstLine = content.replace(/^\uFEFF/, '').split('\n', 1)[0]
+  const counts = { ',': firstLine.split(',').length, ';': firstLine.split(';').length, '\t': firstLine.split('\t').length }
+  return Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0] as ',' | ';' | '\t'
+}
+
 /** read_csv arguments for a known file: separator and decimal comma (German CSV). */
 export const csvOptions = (content?: string) => {
   if (!content) return ''
-  const firstLine = content.replace(/^﻿/, '').split('\n', 1)[0]
-  const counts = { ',': firstLine.split(',').length, ';': firstLine.split(';').length, '\t': firstLine.split('\t').length }
-  const sep = (Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0]) as ',' | ';' | '\t'
+  const sep = csvSeparator(content)
   if (sep === ';') return ', sep=";", decimal=","'
   if (sep === '\t') return ', sep="\\t"'
   return ''
+}
+
+/** One CSV line split at `sep`, with simple quote handling ("a, b" stays one value). */
+const splitCsvLine = (line: string, sep: string) => {
+  const values: string[] = []
+  let value = ''
+  let quoted = false
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i]
+    if (char === '"') {
+      if (quoted && line[i + 1] === '"') {
+        value += '"'
+        i++
+      } else quoted = !quoted
+    } else if (char === sep && !quoted) {
+      values.push(value)
+      value = ''
+    } else value += char
+  }
+  values.push(value)
+  return values.map((v) => v.trim())
+}
+
+// 2024-05-01, 2024-05-01 10:00, 2024-05-01T10:00:00.000Z, …+02:00
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}([T ]\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?)?$/
+// 01.05.2024, 1.5.2024 10:00, 01/05/2024 10:00:00 (day first)
+const DAY_FIRST_DATE = /^\d{1,2}[./]\d{1,2}[./]\d{4}([ T]\d{1,2}:\d{2}(:\d{2})?)?$/
+
+/**
+ * Columns of a CSV file that hold dates and times (looked at in the first rows), so pandas reads
+ * them as dates: ', parse_dates=["createdAt"]', plus 'dayfirst=True' for 01.05.2024.
+ */
+export const csvDateOptions = (content?: string) => {
+  if (!content) return ''
+  const sep = csvSeparator(content)
+  const lines = content.replace(/^\uFEFF/, '').split(/\r?\n/).filter((line) => line.trim())
+  if (lines.length < 2) return ''
+  const header = splitCsvLine(lines[0], sep)
+  const rows = lines.slice(1, 51).map((line) => splitCsvLine(line, sep))
+  const columns: string[] = []
+  let dayFirst = false
+  header.forEach((name, index) => {
+    const values = rows.map((row) => (row[index] ?? '').replace(/^"|"$/g, '')).filter(Boolean)
+    if (!values.length) return
+    const share = (pattern: RegExp) => values.filter((value) => pattern.test(value)).length / values.length
+    if (share(ISO_DATE) >= 0.9) columns.push(name)
+    else if (share(DAY_FIRST_DATE) >= 0.9) {
+      columns.push(name)
+      dayFirst = true
+    }
+  })
+  if (!columns.length) return ''
+  return `, parse_dates=[${columns.map(str).join(', ')}]${dayFirst ? ', dayfirst=True' : ''}`
 }

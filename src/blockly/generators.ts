@@ -6,7 +6,7 @@ import { SAMPLES, sampleUrl } from '../journal/samples'
 import { useKernelStore } from '../kernel/kernel'
 import { CATEGORICAL, SEQUENTIAL } from '../components/outputs/palette'
 import { getEditorContext } from './context'
-import { csvOptions, downloadName, formatOf, gisPath, literal, str, toIdentifier } from './python'
+import { csvDateOptions, csvOptions, downloadName, formatOf, gisPath, literal, str, toIdentifier } from './python'
 import { PIPELINE, centreColumns, crsAt, isNumericColumn } from './schema'
 import { SELECT_BLOCK, referenceCode, referenceNeedsPandas, referenceOf } from './reference'
 import { selectionValue } from './selection'
@@ -27,6 +27,16 @@ const fixedColour = (block: Blockly.Block, input: string) => {
 }
 /** The name shown on a column / value block (used as column name in a chart's table). */
 const labelOf = (block: Blockly.Block) => String(block.getFieldValue('COLUMN') ?? block.getFieldValue('NAME') ?? '')
+/** An axis label as Python: the typed text, or the value block plugged in; '' when empty. */
+const axisLabel = (block: Blockly.Block, generator: PythonGenerator, input: string) => {
+  const target = block.getInputTargetBlock(input)
+  if (!target?.isEnabled()) return ''
+  if (target.isShadow()) {
+    const text = String(target.getFieldValue('TEXT') ?? '').trim()
+    return text ? str(text) : ''
+  }
+  return generator.valueToCode(block, input, Order.NONE)
+}
 
 /**
  * A number slot (see valueInputs): the number typed into its shadow block, or the Python
@@ -140,7 +150,15 @@ const loaders: Record<string, Generator> = {
     if (format === 'gis') return loadGis(name, url, '', true, generator)
     if (format !== 'csv') return loadJson(name, url, format, false, generator)
     addImports(generator, 'pd')
-    return `${name} = pd.read_csv(${str(url)})\n`
+    // The file is only known after downloading it: text columns that hold ISO dates become dates.
+    return (
+      `${name} = pd.read_csv(${str(url)})\n` +
+      `# text columns that hold dates and times become dates\n` +
+      `for column in ${name}.select_dtypes("object"):\n` +
+      `    dates = pd.to_datetime(${name}[column], errors="coerce", format="ISO8601")\n` +
+      `    if dates.notna().mean() > 0.9:\n` +
+      `        ${name}[column] = dates\n`
+    )
   },
   spk_load_file: (block, generator) => {
     const name = dataset(block, 'NAME')
@@ -150,7 +168,7 @@ const loaders: Record<string, Generator> = {
     if (format === 'gis') return loadGis(name, file, '', false, generator)
     if (format !== 'csv') return loadJson(name, file, format, true, generator)
     addImports(generator, 'pd')
-    return `${name} = pd.read_csv(${str(file)}${csvOptions(content)})\n`
+    return `${name} = pd.read_csv(${str(file)}${csvOptions(content)}${csvDateOptions(content)})\n`
   },
   spk_load_gis_file: (block, generator) => loadGis(dataset(block, 'NAME'), f(block, 'FILE'), f(block, 'LAYER'), false, generator),
   spk_load_gis_url: (block, generator) => loadGis(dataset(block, 'NAME'), f(block, 'URL').trim(), f(block, 'LAYER'), true, generator),
@@ -402,40 +420,86 @@ const steps: Record<string, Generator> = {
     addImports(generator, 'alt', 'pd')
     const kind = f(block, 'KIND')
     const title = f(block, 'TITLE')
-    // The chart's table is built from the column blocks plugged in: x, y and colour.
+    // The chart's table is built from the column blocks plugged in: x, the y axes and colour.
     const used = new Set<string>()
-    const columns: Partial<Record<'X' | 'Y' | 'COLOR', { name: string; code: string }>> = {}
-    // A colour block instead of a column: one colour for all marks.
-    const fixed = fixedColour(block, 'COLOR')
-    for (const input of ['X', 'Y', 'COLOR'] as const) {
-      if (input === 'COLOR' && fixed) continue
+    const column = (input: string) => {
       const target = block.getInputTargetBlock(input)
       const code = target?.isEnabled() ? generator.valueToCode(block, input, Order.NONE) : ''
-      if (!code) continue
+      if (!code) return undefined
       const base = labelOf(target!) || input.toLowerCase()
       let name = base
       for (let n = 2; used.has(name); n++) name = `${base}_${n}`
       used.add(name)
-      columns[input] = { name, code }
+      return { name, code, label: axisLabel(block, generator, `${input}_LABEL`) }
     }
-    if (!columns.X) return `# chart: put a column block into "x axis"\n`
-    const x = columns.X.name
-    const y = columns.Y?.name ?? ''
-    const color = columns.COLOR?.name ?? ''
-    const entries = Object.values(columns).map((column) => `    ${str(column.name)}: ${column.code},\n`)
-    const data = 'chart_data'
+    const xColumn = column('X')
+    if (!xColumn) return `# chart: put a column block into "x axis"\n`
+    // Y, then the extra y axes in the order of the rows. Histograms count rows: they use no y axis.
+    const yInputs = block.inputList.map((input) => input.name).filter((name) => /^Y(\d+|_[0-9a-f]+)?$/.test(name))
+    const yColumns = yInputs.map(column).filter((entry) => entry !== undefined)
+    const ys = kind === 'histogram' ? yColumns.slice(0, 1) : yColumns
+    const several = kind !== 'histogram' && ys.length > 1
+    const together = several && f(block, 'LAYOUT') !== 'stacked'
+    // A colour block instead of a column: one colour for all marks. Drawn together, the series take the colours.
+    const fixed = together ? undefined : fixedColour(block, 'COLOR')
+    const colorColumn = together || fixed ? undefined : column('COLOR')
+
+    const x = xColumn.name
+    const color = colorColumn?.name ?? ''
+    // Drawn together, a series' label is its name in the table, so legend and tooltip show it.
+    const key = (entry: { name: string; label: string }) => (together && entry.label) || str(entry.name)
+    const entries = [xColumn, ...yColumns, ...(colorColumn ? [colorColumn] : [])].map(
+      (entry) => `    ${ys.includes(entry) ? key(entry) : str(entry.name)}: ${entry.code},\n`,
+    )
     const table = `chart_data = pd.DataFrame({\n${entries.join('')}})\n`
     const options = fixed ? `color=${str(fixed)}` : ''
     const mark =
       { bar: `mark_bar(${options})`, line: `mark_line(point=True${options ? `, ${options}` : ''})`, scatter: `mark_circle(size=60${options ? `, ${options}` : ''})`, histogram: `mark_bar(${options})` }[kind] ??
       `mark_bar(${options})`
-    const encode = [
-      kind === 'histogram' ? `x=alt.X(${str(x)}, bin=True)` : kind === 'bar' ? `x=alt.X(${str(x)}, sort=None, axis=alt.Axis(labelAngle=0))` : `x=${str(x)}`,
-      kind === 'histogram' || !y ? 'y="count()"' : `y=${str(y)}`,
-      ...(color ? [`color=${str(color)}`] : []),
-    ]
-    const properties = [...(title ? [`title=${str(title)}`] : []), 'width="container"']
-    return `${table}chart = alt.Chart(${data}).${mark}.encode(${encode.join(', ')}).properties(${properties.join(', ')})\ndisplay(chart)\n`
+    const xTitle = xColumn.label ? [`title=${xColumn.label}`] : []
+    const xEncoding =
+      kind === 'histogram'
+        ? `x=alt.X(${[str(x), 'bin=True', ...xTitle].join(', ')})`
+        : kind === 'bar'
+          ? `x=alt.X(${[str(x), 'sort=None', 'axis=alt.Axis(labelAngle=0)', ...xTitle].join(', ')})`
+          : xTitle.length
+            ? `x=alt.X(${[str(x), ...xTitle].join(', ')})`
+            : `x=${str(x)}`
+    const titled = title ? [`title=${str(title)}`] : []
+    const ignoredColour = together && block.getInputTargetBlock('COLOR')?.isEnabled() ? '# drawn together, every y axis gets its own colour: the colour gap is not used\n' : ''
+
+    if (together) {
+      // Long format: one row per x value and series, so each series becomes a line of its own colour.
+      const keys = ys.map(key)
+      const literal = keys.every((k) => /^"([^"\\]|\\.)*"$/.test(k))
+      const yTitle = literal ? str(keys.map((k) => JSON.parse(k) as string).join(', ')) : `", ".join([${keys.join(', ')}])`
+      const encode = [
+        xEncoding,
+        // stack=None: bars of different series overlap (or sit side by side) instead of adding up.
+        `y=alt.Y("value:Q", title=${yTitle}${kind === 'bar' ? ', stack=None' : ''})`,
+        'color=alt.Color("series:N", title=None)',
+        ...(kind === 'bar' ? ['xOffset="series:N"'] : []),
+      ]
+      return (
+        `${table}${ignoredColour}chart = alt.Chart(chart_data).transform_fold([${keys.join(', ')}], as_=["series", "value"]).${mark}` +
+        `.encode(${encode.join(', ')}).properties(${[...titled, 'width="container"'].join(', ')})\ndisplay(chart)\n`
+      )
+    }
+    if (several) {
+      // One panel per y axis, one above the other, each with its own scale (and label).
+      const labelled = ys.some((entry) => entry.label)
+      const encode = [xEncoding, labelled ? 'y=alt.Y(column, title=label)' : 'y=column', ...(color ? [`color=${str(color)}`] : [])]
+      const panel = `alt.Chart(chart_data).${mark}.encode(${encode.join(', ')}).properties(height=160, width="container")`
+      const loop = labelled
+        ? `for column, label in [${ys.map((entry) => `(${str(entry.name)}, ${entry.label || str(entry.name)})`).join(', ')}]`
+        : `for column in [${ys.map((entry) => str(entry.name)).join(', ')}]`
+      return `${table}chart = alt.vconcat(*[${panel} ${loop}])${titled.length ? `.properties(${titled.join(', ')})` : ''}\ndisplay(chart)\n`
+    }
+    const y = ys[0]
+    const yEncoding =
+      kind === 'histogram' || !y ? 'y="count()"' : y.label ? `y=alt.Y(${str(y.name)}, title=${y.label})` : `y=${str(y.name)}`
+    const encode = [xEncoding, yEncoding, ...(color ? [`color=${str(color)}`] : [])]
+    return `${table}chart = alt.Chart(chart_data).${mark}.encode(${encode.join(', ')}).properties(${[...titled, 'width="container"'].join(', ')})\ndisplay(chart)\n`
   },
   spk_map: (block, generator) => mapCode(block, generator),
   spk_show_map: (block, generator) =>
