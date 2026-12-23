@@ -1,13 +1,13 @@
 import * as Blockly from 'blockly'
 
-import { getMessages, type Messages } from '../i18n'
+import { format, getMessages, type Messages } from '../i18n'
+import { useKernelStore } from '../kernel/kernel'
+import { toIdentifier } from './python'
 import { COLOURS } from './blocks'
 import { knownDatasets, knownValues } from './fields'
 import { LIBRARY_CATEGORY } from './library'
-import { PIPELINE } from './schema'
-import type { Selection } from '../journal/types'
-import { getEditorContext } from './context'
-import { COLUMN_BLOCK, datasetBlock } from './selection'
+import { PIPELINE, OTHER_DATASET_INPUTS, pipelineColumns } from './schema'
+import { COLUMN_TYPES, columnBlock, datasetBlock, selectionValue } from './selection'
 
 const block = (type: string, extra: Record<string, unknown> = {}) => ({ kind: 'block', type, ...extra })
 
@@ -30,6 +30,8 @@ export const DATA_CATEGORY = 'SPK_DATA'
 
 /** Load blocks for the lab, which has no separate data cells. */
 const LAB_LOADS = ['spk_load_example', 'spk_load_file', 'spk_load_url', 'spk_load_gis_file', 'spk_load_gis_url']
+/** Blocks that make a new table (or a single value) from loaded data. */
+const TAKE_BLOCKS = ['spk_take_columns', 'spk_take_table', 'spk_take_value']
 
 /**
  * The "Data" category, built each time it opens: one block per dataset, the blocks that work
@@ -42,24 +44,60 @@ export const dataFlyout =
     const t = getMessages().toolbox
     const names = knownDatasets(workspace)
     return [
-      ...(withLoad ? [...LAB_LOADS.map((type) => block(type)), { kind: 'sep', gap: 24 }] : []),
+      ...(withLoad ? [...LAB_LOADS.map((type) => block(type)), label(t.pickHint), ...TAKE_BLOCKS.map((type) => block(type)), { kind: 'sep', gap: 24 }] : []),
       label(t.datasets),
       ...(names.length ? names.map((name) => ({ kind: 'block', ...datasetBlock(name) })) : [label(t.datasetsNone)]),
       label(t.steps),
       block(PIPELINE, names[0] ? { inputs: { DATASET: { block: datasetBlock(names[0]) } } } : {}),
       block('spk_save'),
       block('spk_join'),
-      ...columnItems(),
+      ...pipelineColumnItems(workspace),
     ]
   }
 
-/** The columns picked in the Select tab of a dataset (not every column: only what was chosen). */
-const columnItems = (): Blockly.utils.toolbox.FlyoutItemInfoArray => {
+/**
+ * The columns of the tables this workspace works with: for each "use dataset" block the columns
+ * at its end (after its steps), and the columns of map layers that draw another dataset.
+ * A flyout can't know where a block will be dropped; an analysis block usually has one pipeline.
+ */
+const pipelineColumnItems = (workspace: Blockly.WorkspaceSvg): Blockly.utils.toolbox.FlyoutItemInfoArray => {
   const t = getMessages().toolbox
-  const selected = getEditorContext()
-    .selections()
-    .filter((selection) => selection.output === 'column')
-  return [label(t.columnsSelected), ...(selected.length ? selected.map(selectionBlock) : [label(t.columnsNone)])]
+  const pipelines = workspace.getTopBlocks(true).filter((top) => top.type === PIPELINE)
+  if (!pipelines.length) return [label(t.columnsNoPipeline)]
+  const items: Blockly.utils.toolbox.FlyoutItemInfoArray = []
+  const shown = new Set<string>()
+  const section = (title: string, columns: { name: string; kind?: string }[] | null) => {
+    items.push(label(title))
+    if (!columns) items.push(label(t.columnsRunFirst))
+    for (const column of columns ?? []) {
+      if (column.name === 'geometry') continue
+      const type = column.kind ? COLUMN_TYPES[column.kind] : undefined
+      items.push({ kind: 'block', ...columnBlock(column.name, type ? { type } : undefined) })
+    }
+  }
+  for (const pipeline of pipelines) {
+    const { dataset, columns } = pipelineColumns(pipeline)
+    if (!dataset || shown.has(`pipeline:${dataset}`)) continue
+    shown.add(`pipeline:${dataset}`)
+    section(format(t.columnsOf, { dataset }), columns)
+  }
+  // Map layers that draw another dataset need that dataset's columns.
+  for (const layer of workspace.getBlocksByType('spk_map_layer', false)) {
+    const dataset = selectionValue(layer, 'DATASET')
+    if (!dataset || shown.has(`layer:${dataset}`)) continue
+    shown.add(`layer:${dataset}`)
+    section(format(t.columnsOfLayer, { dataset }), useKernelStore.getState().schemas[toIdentifier(dataset)] ?? null)
+  }
+  // Steps that take a column of another dataset (mean pm10 of stations within …).
+  for (const type of Object.keys(OTHER_DATASET_INPUTS)) {
+    for (const step of workspace.getBlocksByType(type, false)) {
+      const dataset = selectionValue(step, 'DATASET')
+      if (!dataset || shown.has(`other:${dataset}`) || shown.has(`layer:${dataset}`)) continue
+      shown.add(`other:${dataset}`)
+      section(format(t.columnsOfOther, { dataset }), useKernelStore.getState().schemas[toIdentifier(dataset)] ?? null)
+    }
+  }
+  return items
 }
 
 /** Data cells only load data: a small always-open flyout instead of categories. */
@@ -74,17 +112,10 @@ export const buildDataToolbox = (t: Messages['toolbox']): Blockly.utils.toolbox.
     block('spk_load_gis_file'),
     block('spk_load_gis_url'),
     block('spk_make_spatial'),
-    // Parts of the data are picked in the Select tab of the inspection: they become column /
-    // value blocks of the analysis toolbox, so no "take" blocks here.
+    // New, smaller tables (and single JSON values) from the loaded data.
+    { kind: 'label', text: t.pickHint },
+    ...TAKE_BLOCKS.map((type) => block(type)),
   ],
-})
-
-/** A column / value block made in the Select tab, pointing into its dataset. */
-const selectionBlock = (selection: Selection) => ({
-  kind: 'block',
-  type: selection.output === 'column' ? COLUMN_BLOCK : 'spk_value',
-  fields: selection.output === 'column' ? { COLUMN: selection.name } : { NAME: selection.name },
-  extraState: { ref: selection.ref, ...(selection.type ? { type: selection.type } : {}) },
 })
 
 export const VALUES_CATEGORY = 'SPK_VALUES'
@@ -95,16 +126,12 @@ export const VALUES_CATEGORY = 'SPK_VALUES'
  */
 export const valuesFlyout = (workspace: Blockly.WorkspaceSvg): Blockly.utils.toolbox.FlyoutItemInfoArray => {
   const t = getMessages().toolbox
-  const selected = getEditorContext()
-    .selections()
-    .filter((selection) => selection.output === 'value')
-  // Values of older journals, taken with "take value" blocks in a data block.
-  const taken = knownValues(workspace).filter((value) => !selected.some((selection) => selection.name === value.name))
+  // Values taken with "select value" in a data block, typed once Python has run.
+  const taken = knownValues(workspace)
   return [
     { kind: 'label', text: t.valuesYours },
-    ...selected.map(selectionBlock),
     ...taken.map((value) => block('spk_value', { fields: { NAME: value.name } })),
-    ...(selected.length || taken.length ? [] : [{ kind: 'label', text: t.valuesNone }]),
+    ...(taken.length ? [] : [{ kind: 'label', text: t.valuesNone }]),
     { kind: 'label', text: t.valuesGeneral },
     block('spk_colour'),
     block('math_number'),

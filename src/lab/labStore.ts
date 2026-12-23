@@ -97,7 +97,7 @@ export type LabTransferOptions = {
 }
 
 const isLoad = (block: SerializedBlock) =>
-  block.type.startsWith('spk_load_') || block.type.startsWith('spk_take_') || block.type === 'spk_select'
+  block.type.startsWith('spk_load_') || block.type.startsWith('spk_take_')
 
 /** The lab's top-level blocks in execution order (top to bottom, like the code generator). */
 const topBlocks = (): SerializedBlock[] => {

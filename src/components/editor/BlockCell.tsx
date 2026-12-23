@@ -1,15 +1,11 @@
-import type * as Blockly from 'blockly'
 import { Code, PenLine } from 'lucide-react'
 import { useCallback, useRef, useState } from 'react'
 
-import { appendToLoadStack, removeSelectBlock, selectBlockState } from '../../blockly/append'
-import { selectionsInState } from '../../blockly/reference'
 import { BlocklyEditor } from '../../blockly/BlocklyEditor'
 import { useLanguageStore, useT } from '../../i18n'
 import { useJournalStore } from '../../journal/store'
 import type { BlockCell as BlockCellType, CellOutput } from '../../journal/types'
 import { DatasetHeader } from '../inspect/DatasetHeader'
-import type { SelectProps } from '../inspect/DataSelector'
 import { FillContext } from '../inspect/fill'
 import { InspectionPanel } from '../inspect/InspectionPanel'
 import { OutputView } from '../outputs/OutputView'
@@ -20,7 +16,7 @@ import { CellShell } from './CellShell'
 
 type Inspection = Extract<CellOutput, { type: 'inspection' }>
 
-function DatasetInspection({ output, select }: { output: Inspection; select?: SelectProps }) {
+function DatasetInspection({ output }: { output: Inspection }) {
   const t = useT()
   const boxRef = useRef<HTMLDivElement | null>(null)
   const [height, setHeight] = useState<number | null>(null)
@@ -36,7 +32,7 @@ function DatasetInspection({ output, select }: { output: Inspection; select?: Se
       >
         <DatasetHeader output={output} />
         <FillContext.Provider value={height !== null}>
-          <InspectionPanel profile={profile} select={select} />
+          <InspectionPanel profile={profile} />
         </FillContext.Provider>
       </div>
       <ResizeHandle height={height} measure={() => boxRef.current?.offsetHeight ?? 400} onChange={setHeight} min={160} label={t.inspect.resize} />
@@ -97,23 +93,6 @@ export function BlockCell({ cell, index }: { cell: BlockCellType; index: number 
     [cell.id, editCell, setResult],
   )
 
-  // Select tab: selections are "select … as …" blocks in this data block's workspace.
-  const workspaceRef = useRef<Blockly.WorkspaceSvg | null>(null)
-  const onReady = useCallback((workspace: Blockly.WorkspaceSvg | null) => {
-    workspaceRef.current = workspace
-  }, [])
-  const onWorkspace = <A extends unknown[]>(
-    change: (workspace: Blockly.WorkspaceSvg, ...args: A) => { state: object; code: string },
-    ...args: A
-  ) => {
-    if (!workspaceRef.current) return
-    const next = change(workspaceRef.current, ...args)
-    onWorkspaceChange(next.state, next.code)
-  }
-  // All selections of the journal (names stay unique across data blocks).
-  const cells = useJournalStore((state) => state.journal.cells)
-  const selections = cells.flatMap((c) => (c.type === 'data' ? selectionsInState(c.workspace) : []))
-
   const inspections = cell.outputs.filter((output): output is Inspection => output.type === 'inspection')
   const others = cell.outputs.filter((output) => output.type !== 'inspection')
 
@@ -146,7 +125,7 @@ export function BlockCell({ cell, index }: { cell: BlockCellType; index: number 
       <div>
         {/* relative + z-index: an open dropdown may reach past the frame and must stay above later content */}
         <div className="relative z-10 rounded-xl ring-1 ring-ink-200 focus-within:z-20" style={{ height }}>
-          <BlocklyEditor key={language} variant={cell.type} initialState={cell.workspace} onChange={onWorkspaceChange} onReady={onReady} />
+          <BlocklyEditor key={language} variant={cell.type} initialState={cell.workspace} onChange={onWorkspaceChange} />
         </div>
         <ResizeHandle height={height} onChange={setHeight} min={cell.type === 'data' ? 140 : 260} label={t.cells.resize} />
       </div>
@@ -156,19 +135,7 @@ export function BlockCell({ cell, index }: { cell: BlockCellType; index: number 
         </pre>
       )}
       {inspections.map((output) => (
-        <DatasetInspection
-          key={output.profile.name}
-          output={output}
-          select={
-            cell.type === 'data'
-              ? {
-                  selections,
-                  add: (picked) => onWorkspace(appendToLoadStack, picked.map(selectBlockState), output.profile.name),
-                  remove: (id) => onWorkspace(removeSelectBlock, id),
-                }
-              : undefined
-          }
-        />
+        <DatasetInspection key={output.profile.name} output={output} />
       ))}
       {others.length > 0 && <OutputView outputs={others} />}
       <Note cell={cell} />

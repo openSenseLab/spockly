@@ -12,26 +12,31 @@ page through a link.
 2. **Look at the data**: every dataset gets a *Preview* of its rows as they are (no
    ready-made statistics, charts or maps: learners explore the data themselves; JSON files
    also show their *Structure*).
-   The *Select* tab picks what is actually needed: columns of any table (CSV, GIS,
-   GeoJSON) or fields inside a JSON file (click a list, object or value in the structure
-   tree). It only selects; computing values is part of the analysis.
-   No new dataset is created: each pick is added to the data block as a
-   `select stations › temperature as temperature` block (rename it there, delete it to remove
-   the pick; it runs no code) and appears as a named block in the analysis toolbox that reads
-   directly from the original data, e.g. `temperature` generates `stations["temperature"]`,
-   a JSON field one value per list item
-   (`pd.Series([item.get("title") for item in data_json["boxes"]])`), a single value
-   `data_json["meta"]["total"]`.
-   The *Data* category of the analysis toolbox has one block per dataset and the picked
-   columns (only those, not every column of the data); *Values* has the picked values and a
-   colour block. They plug into analysis blocks instead of dropdown menus.
-   Charts and key figures take them as external inputs (a bar chart with `time` on the x
-   axis and `temperature` on the y axis) and work inside a pipeline (then on its filtered
-   rows) or on their own. The colour gap of charts and maps takes a column (colour by
-   value) or a colour block (one fixed colour, chosen from a palette). Gaps are type-checked:
-   a column only fits column gaps, a dataset only dataset gaps, a number value only number
-   gaps; numeric columns also fit calculations and the filter's value. Option menus such as
-   operators or aggregations stay menus; typed-in numbers stay possible.
+   Select blocks in the data block make a new, smaller table from what is actually needed;
+   the original stays as it is (run the data block once so their pickers know the columns):
+   - `select createdAt, temperature, humidity from raw as dataset measurements`
+     generates `measurements = raw[["createdAt", "temperature", "humidity"]].copy()`
+   - `select from raw the list boxes, fields name, lastMeasurementAt as dataset boxes` turns a
+     list inside a JSON file into a table
+   - `select value meta.total from raw as total` keeps a single JSON value (*Values* category)
+
+   Each new table gets its own preview ("Selected from raw") and is used with *use dataset*.
+   A pipeline is **a table that its steps change**: a column block is a column name of the
+   table it sits in (`temperature` inside `use dataset measurements` generates `df["temperature"]`).
+   The *Data* category of the analysis toolbox lists the columns of the table at the end of
+   each `use dataset` block in that workspace, including columns its steps add (`new column`,
+   `group by`, …), once the data block has run; a map layer or "… within" step that reads
+   another dataset also lists that dataset's columns. A column the table doesn't have at that
+   point (e.g. after `group by`) gets a warning, so does a column outside a pipeline (it makes
+   no code). *Values* has the values taken with `select value` and a colour block.
+   Column, dataset and value blocks plug into analysis blocks instead of dropdown menus.
+   Charts and key figures take them as external inputs (`createdAt` on the x axis,
+   `temperature` and `humidity` on two y axes). The colour gap of charts and maps takes a
+   column (colour by value) or a colour block (one fixed colour, chosen from a palette).
+   Gaps are type-checked from the table's column types: a column only fits column gaps, a
+   dataset only dataset gaps, a number value only number gaps; numeric columns also fit
+   calculations and the filter's value. Option menus such as operators or aggregations stay
+   menus; typed-in numbers stay possible.
 3. **Analyse**: each analysis block holds its own Blockly workspace. A pipeline
    starts with `use dataset …`, stacks steps (filter, group, compute, spatial
    operations) and ends with outputs (table, chart, map, key figure).
@@ -40,6 +45,20 @@ page through a link.
 4. **Tell the story**: Markdown text blocks plus interpretation notes per block.
 5. **Share**: the preview shows the reader view; *Share* publishes the journal under a
    short link. Sharing again updates the same link; *Stop sharing* deletes it.
+
+## Examples
+
+The journal menu opens two example journals (synthetic data in `public/data`). Both ask
+questions instead of giving answers; learners look, decide and write down what they find.
+
+- **Temperature and humidity** (use case 1, the starting point for a workshop): a week of
+  readings from one measuring device (`measurements.csv`: temperature, humidity, air pressure, light,
+  every 10 minutes, with a few sensor glitches and dropped readings). Load, select the
+  needed columns, look at the summary and a two-panel line chart, remove the outliers with
+  filters, compare. With their own measuring device, learners drop the CSV from the SD card (or the
+  phyphox export) into the data block instead.
+- **Air quality in the city**: stations, zones and the spatial blocks (maps, counts within
+  areas, hexagon grid).
 
 ## Spatial analysis and maps
 
@@ -112,11 +131,11 @@ analysis block.
 
 ```
 src/
-  blockly/      block definitions, Python generators, toolbox, dynamic dataset/column dropdowns
+  blockly/      block definitions, Python generators, toolbox (columns of the current table), migrations
   kernel/       Pyodide worker, kernel client, runtime.py (display(), print capture, dataset profiles; never called by generated code)
-  journal/      types, store, runner (executes cells in order), sharing, samples, markdown
+  journal/      types, store, runner (executes cells in order), sharing, samples, example journals, markdown
   lab/          lab mode: single workspace, its store and the add-to-journal conversion
-  components/   ui (small Tailwind kit), editor (cells, workflow), inspect (data preview + selection), outputs, viewer
+  components/   ui (small Tailwind kit), editor (cells, workflow), inspect (data preview, JSON structure), outputs, viewer
   i18n/         en / de messages
 public/data/    synthetic sample datasets (regenerate with python3 scripts/make_samples.py)
 ```

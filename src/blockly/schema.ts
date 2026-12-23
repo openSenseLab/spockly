@@ -69,33 +69,75 @@ const applyStep = (columns: string[], step: Blockly.Block): string[] => {
 }
 
 /**
- * Columns available at the position of `block`: the pipeline's dataset columns,
- * transformed by every step above it. Falls back to all known columns.
+ * Columns at the position of `block`, and the table they belong to: the pipeline's dataset
+ * columns, transformed by every step above it (or a map layer's own dataset). Null when
+ * unknown: outside a pipeline, or before the data block has run.
  */
-export const columnsForBlock = (block: Blockly.Block | null): string[] => {
+/** Step inputs that take a column of the step's other dataset (DATASET field), not of the current table. */
+export const OTHER_DATASET_INPUTS: Record<string, string> = { spk_aggregate_within: 'COLUMN' }
+
+/** The other dataset when `block` sits in such an input, e.g. pm10 of stations in "mean pm10 of stations within". */
+const otherDataset = (block: Blockly.Block | null): string | undefined => {
+  const parent = block?.getParent()
+  const input = parent && OTHER_DATASET_INPUTS[parent.type]
+  if (!parent || !input || parent.getInputTargetBlock(input) !== block) return undefined
+  return toIdentifier(selectionValue(parent, 'DATASET')) || undefined
+}
+
+export const columnsAt = (block: Blockly.Block | null): { dataset: string; columns: string[] } | null => {
+  const other = otherDataset(block)
+  if (other) {
+    const columns = datasetColumns(other)
+    return columns ? { dataset: other, columns } : null
+  }
   // Map layers: another dataset's columns, or (current data) = the enclosing map block's position.
   let layer = block
   while (layer && layer.type !== 'spk_map_layer') layer = layer.getParent()
   if (layer) {
     const dataset = selectionValue(layer, 'DATASET')
-    if (dataset) return datasetColumns(dataset) ?? allColumns()
+    if (dataset) {
+      const columns = datasetColumns(dataset)
+      return columns ? { dataset: toIdentifier(dataset), columns } : null
+    }
     block = layer.getSurroundParent()
   }
-  let step = block
-  while (step && !isStep(step) && step.type !== PIPELINE) step = step.getParent()
-  if (!step) return allColumns()
+  const found = chainBefore(block)
+  if (!found) return null
+  const dataset = toIdentifier(selectionValue(found.pipeline, 'DATASET'))
+  const base = datasetColumns(dataset)
+  return base ? { dataset, columns: found.chain.reduce(applyStep, base).filter(Boolean) } : null
+}
 
-  const chain: Blockly.Block[] = []
-  let current: Blockly.Block | null = step.type === PIPELINE ? step : step.getPreviousBlock()
-  while (current && current.type !== PIPELINE) {
-    chain.unshift(current)
-    current = current.getPreviousBlock()
-  }
-  if (!current) return allColumns()
+/** Columns available at the position of `block`; falls back to all known columns. */
+export const columnsForBlock = (block: Blockly.Block | null): string[] => columnsAt(block)?.columns ?? allColumns()
 
-  const base = datasetColumns(selectionValue(current, 'DATASET'))
-  if (!base) return allColumns()
-  return chain.reduce(applyStep, base).filter(Boolean)
+/**
+ * The table at the end of a "use dataset" block: its dataset and the columns after all its
+ * steps, each with its kind when known (columns made by steps: number or unknown).
+ */
+export const pipelineColumns = (pipeline: Blockly.Block) => {
+  const dataset = toIdentifier(selectionValue(pipeline, 'DATASET'))
+  const fields = useKernelStore.getState().schemas[dataset]
+  if (!dataset || !fields) return { dataset, columns: null }
+  const steps: Blockly.Block[] = []
+  for (let step = pipeline.getInputTargetBlock('STEPS'); step; step = step.getNextBlock()) steps.push(step)
+  const names = steps.reduce(applyStep, fields.map((field) => field.name)).filter(Boolean)
+  const made = new Set(steps.flatMap(numericOutputs))
+  const columns = names.map((name) => ({
+    name,
+    kind: made.has(name) ? 'number' : fields.find((field) => field.name === name)?.kind,
+  }))
+  return { dataset, columns }
+}
+
+/** Kind of `column` at the position of `block` (number, text, …), or undefined when unknown. */
+export const columnKindAt = (block: Blockly.Block | null, column: string): string | undefined => {
+  const other = otherDataset(block)
+  if (other) return useKernelStore.getState().schemas[other]?.find((field) => field.name === column)?.kind
+  if (isNumericColumn(block, column)) return 'number'
+  const found = columnsAt(block)
+  if (!found) return undefined
+  return useKernelStore.getState().schemas[found.dataset]?.find((field) => field.name === column)?.kind
 }
 
 /** Columns a step adds that always hold numbers (measurements, counts, statistics). */

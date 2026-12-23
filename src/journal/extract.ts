@@ -209,6 +209,3 @@ export const pythonTable = (name: string, source: string, selection: TableSelect
 
 /** Python code that stores one value from the JSON as the variable `name`. */
 export const pythonValue = (name: string, source: string, path: JsonPath) => `${name} = ${strict(source, path)}\n`
-
-/** Python expression for the value at `path` outside any list: data["meta"]["total"]. */
-export const pythonAt = (source: string, path: JsonPath) => strict(source, path)

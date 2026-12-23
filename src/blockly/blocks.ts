@@ -1,18 +1,15 @@
 import * as Blockly from 'blockly'
 import 'blockly/blocks'
 
-import { getMessages, type Messages } from '../i18n'
-import { useKernelStore } from '../kernel/kernel'
+import { format, getMessages, type Messages } from '../i18n'
 import { SAMPLES } from '../journal/samples'
 import { knownValues } from './fields'
 import { toIdentifier } from './python'
-import { PIPELINE, isNumericColumn } from './schema'
-import { describePath } from '../journal/extract'
-import type { SelectionRef } from '../journal/types'
-import { SELECT_BLOCK, isSelectionRef, referenceOf, setReference, type Reference } from './reference'
-import { COLOUR_CHECK, COLUMN_BLOCK, COLUMN_CHECK, DATASET_BLOCK, DATASET_CHECK, colourSlot, columnSlot, datasetSlot } from './selection'
+import { PIPELINE, columnKindAt, columnsAt } from './schema'
+import { COLOUR_CHECK, COLUMN_BLOCK, COLUMN_CHECK, COLUMN_TYPES, DATASET_BLOCK, DATASET_CHECK, colourSlot, columnSlot, datasetSlot } from './selection'
 import { VALUE_SLOTS, addDefaultShadows, valueSlot } from './valueInputs'
 import { newId } from '../utils/id'
+import { useKernelStore } from '../kernel/kernel'
 
 /** Block colours: blue and green from the Geoinformatik palette; white labels stay readable on all. */
 export const COLOURS = {
@@ -174,9 +171,9 @@ define('spk_make_spatial', (t) =>
   }),
 )
 
-// --- Taking parts of a dataset (data cells) --------------------------------------
-// Created from the "Select" tab of the inspection, or dragged in and set up by hand.
-// They never change the dataset they take from: the result always gets its own name.
+// --- Selecting parts of a dataset (data cells) -----------------------------------
+// "select … from raw as dataset …": a new, smaller table (or one JSON value) from loaded data.
+// They never change the dataset they select from: the result always gets its own name.
 
 const takeSetup = (block: Blockly.Block) => {
   identifierNames(block, 'NAME')
@@ -785,13 +782,23 @@ const homeWorkspace = (block: Blockly.Block) =>
   (block.workspace as { targetWorkspace?: Blockly.Workspace | null }).targetWorkspace ?? block.workspace
 
 /** Set the output check computed by `checkOf` now and whenever the workspace changes. */
-const typedOutput = (block: Blockly.Block, checkOf: (block: Blockly.Block) => string[] | null) => {
+/** Blocks whose check or warning depends on the data: refreshed after every change and after a run. */
+type Refreshable = Blockly.Block & { refreshData?: () => void }
+
+const typedOutput = (
+  block: Blockly.Block,
+  checkOf: (block: Blockly.Block) => string[] | null,
+  after?: (block: Blockly.Block) => void,
+) => {
   const refresh = () => {
     const connection = block.outputConnection
     if (block.isDisposed() || !connection) return
     const check = checkOf(block)
     if (JSON.stringify(connection.getCheck()) !== JSON.stringify(check)) connection.setCheck(check)
+    after?.(block)
   }
+  ;(block as Refreshable).refreshData = refresh
+  // One handler only: setOnChange replaces an earlier one.
   block.setOnChange((event) => {
     if (!event.isUiEvent) refresh()
   })
@@ -802,67 +809,27 @@ const typedOutput = (block: Blockly.Block, checkOf: (block: Blockly.Block) => st
 const label = (name: string) => ({ type: 'field_label_serializable', name, text: '' })
 
 /**
- * Column and value blocks made in the Select tab point into the original data
- * (stations["temperature"]); the reference and its type are saved with the block.
+ * Column and value blocks from the toolbox carry their type (NumberColumn, Number, …) so a
+ * block not placed yet already fits only matching slots; it is saved with the block.
+ * (Older journals also saved a reference into a dataset here: only its type is kept.)
  */
+const savedTypes = new WeakMap<Blockly.Block, string>()
+const savedType = (block: Blockly.Block) => savedTypes.get(block)
 
-const withReference = (block: Blockly.Block) => {
+const withType = (block: Blockly.Block) => {
   const mixin = block as Blockly.Block & {
-    saveExtraState: () => Reference | null
-    loadExtraState: (state: Reference) => void
+    saveExtraState: () => { type: string } | null
+    loadExtraState: (state: { type?: unknown } | null) => void
   }
   mixin.saveExtraState = () => {
-    const saved = Object.fromEntries(Object.entries(referenceOf(block)).filter(([, value]) => value !== undefined))
-    return Object.keys(saved).length ? saved : null
+    const type = savedType(block)
+    return type ? { type } : null
   }
   mixin.loadExtraState = (state) => {
-    const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
-    setReference(block, {
-      ref: isSelectionRef(state?.ref) ? state.ref : undefined,
-      type: text(state?.type),
-      id: text(state?.id),
-      output: state?.output === 'value' || state?.output === 'column' ? state.output : undefined,
-    })
-    onReferenceLoaded.get(block)?.()
+    if (typeof state?.type === 'string') savedTypes.set(block, state.type)
+    else savedTypes.delete(block)
   }
 }
-
-/** Called after a block's reference was loaded (e.g. to show where a selection points to). */
-const onReferenceLoaded = new WeakMap<Blockly.Block, () => void>()
-
-/** "stations › temperature", "osem › boxes › each › title". */
-const describeReference = (ref: SelectionRef) => {
-  const t = getMessages().blocks
-  switch (ref.kind) {
-    case 'column':
-      return `${ref.dataset} › ${ref.column}`
-    case 'json':
-      return `${ref.dataset} › ${describePath(ref.path, t.eachItem, t.wholeFile)}`
-  }
-}
-
-/**
- * A selection made in the Select tab, as a block in the data block: "select stations › temperature
- * as temperature". It copies nothing; the analysis toolbox offers a block with its name that reads
- * directly from the data. Delete it to remove the selection, rename it to rename the block.
- */
-define(
-  SELECT_BLOCK,
-  (t) =>
-    load({
-      message0: t.selectAs,
-      args0: [{ type: 'field_label', name: 'SOURCE', text: '…' }, { type: 'field_input', name: 'NAME', text: 'value' }],
-      tooltip: t.selectAsTip,
-    }),
-  (block) => {
-    withReference(block)
-    onReferenceLoaded.set(block, () => {
-      const { ref, output } = referenceOf(block)
-      if (ref) block.getField('SOURCE')?.setValue(describeReference(ref))
-      block.setColour(output === 'value' ? COLOURS.value : COLOURS.column)
-    })
-  },
-)
 
 // --- Colours -------------------------------------------------------------------
 
@@ -877,39 +844,65 @@ define('spk_colour', (t) => ({
 
 /** A value's check is its type (Number, String, Boolean) once Python has run, so it only fits matching slots. */
 const valueCheck = (block: Blockly.Block) => {
-  const saved = referenceOf(block).type
+  const saved = savedType(block)
   if (saved) return [saved]
   const name = toIdentifier(String(block.getFieldValue('NAME') ?? ''))
   const type = knownValues(homeWorkspace(block)).find((value) => value.name === name)?.type
   return type ? [type] : null
 }
 
-const COLUMN_TYPES: Record<string, string> = { number: 'NumberColumn', text: 'StringColumn', category: 'StringColumn', boolean: 'BooleanColumn' }
-
 /**
  * A column fits every column slot; numeric columns also fit calculations and the filter's
  * value slot (as "NumberColumn"), so "pm10 > limit" and "pm10 × 2" work, "first pm10 rows" does not.
+ * The kind comes from the table at the block's position; a block not placed yet keeps the
+ * type it got in the toolbox.
  */
 const columnCheck = (block: Blockly.Block) => {
-  const saved = referenceOf(block).type
+  const saved = savedType(block)
+  const name = String(block.getFieldValue('COLUMN') ?? '')
+  const kind = columnKindAt(block, name)
+  if (kind) return COLUMN_TYPES[kind] ? [COLUMN_CHECK, COLUMN_TYPES[kind]] : [COLUMN_CHECK]
   if (saved) return [COLUMN_CHECK, saved]
-  const ref = referenceOf(block).ref
-  const name = ref?.kind === 'column' ? ref.column : String(block.getFieldValue('COLUMN') ?? '')
-  let kind: string | undefined
-  for (const fields of Object.values(useKernelStore.getState().schemas)) {
-    kind = fields.find((field) => field.name === name)?.kind
-    if (kind) break
-  }
-  if (!kind && isNumericColumn(block, name)) kind = 'number'
-  return kind && COLUMN_TYPES[kind] ? [COLUMN_CHECK, COLUMN_TYPES[kind]] : [COLUMN_CHECK]
+  // Kind not known yet (before the first run): keep the gap it was loaded into.
+  const current = block.outputConnection?.getCheck()
+  if (block.outputConnection?.isConnected() && current) return current
+  return [COLUMN_CHECK]
 }
+
+/** Until its kind is known, a column block may go into any column gap (so saved journals load). */
+const ANY_COLUMN = [COLUMN_CHECK, ...new Set(Object.values(COLUMN_TYPES))]
+
+/**
+ * A column is a name in the table of the "use dataset" block it sits in. Warn when it sits
+ * outside one, or when that table has no such column at this position (e.g. after grouping).
+ */
+const columnWarning = (block: Blockly.Block) => {
+  if (block.isInFlyout) return
+  const t = getMessages().blocks
+  const column = String(block.getFieldValue('COLUMN') ?? '')
+  if (block.getRootBlock().type !== PIPELINE) {
+    // Outside a pipeline a column has no table: it makes no code.
+    block.setWarningText(t.columnOutside)
+    return
+  }
+  const found = columnsAt(block)
+  block.setWarningText(found && !found.columns.includes(column) ? format(t.columnMissing, { dataset: found.dataset, column }) : null)
+}
+
+// After a run the columns are known (or changed): refresh checks and warnings everywhere.
+useKernelStore.subscribe((state, previous) => {
+  if (state.schemas === previous.schemas) return
+  for (const workspace of Blockly.Workspace.getAll()) {
+    for (const block of workspace.getAllBlocks(false)) (block as Refreshable).refreshData?.()
+  }
+})
 
 define(
   COLUMN_BLOCK,
-  (t) => ({ message0: '%1', args0: [label('COLUMN')], output: COLUMN_CHECK, colour: COLOURS.column, tooltip: t.columnValueTip }),
+  (t) => ({ message0: '%1', args0: [label('COLUMN')], output: ANY_COLUMN, colour: COLOURS.column, tooltip: t.columnValueTip }),
   (block) => {
-    withReference(block)
-    typedOutput(block, columnCheck)
+    withType(block)
+    typedOutput(block, columnCheck, columnWarning)
   },
 )
 
@@ -925,7 +918,7 @@ define(
   'spk_value',
   (t) => ({ message0: '%1', args0: [label('NAME')], output: null, colour: COLOURS.value, tooltip: t.useValueTip }),
   (block) => {
-    withReference(block)
+    withType(block)
     typedOutput(block, valueCheck)
   },
 )

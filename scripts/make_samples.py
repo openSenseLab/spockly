@@ -9,7 +9,7 @@ import csv
 import json
 import math
 import random
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 OUT = Path(__file__).resolve().parent.parent / "public" / "data"
@@ -109,8 +109,61 @@ def weather():
         writer.writerows(rows)
 
 
+def measurements():
+    """One measuring device at one place: a week of readings every 10 minutes, like an SD card export.
+
+    Includes typical sensor glitches (-40 / 85 °C, 0 / 100 % humidity in single rows) and a
+    few dropped readings, so learners have something to find and clean.
+    Uses its own random generator so the other samples stay unchanged.
+    """
+    rand = random.Random(2024)
+    start = datetime(2024, 6, 3, tzinfo=timezone.utc)
+    rows = []
+    weather = 0.0
+    for step in range(7 * 24 * 6):
+        time = start + timedelta(minutes=10 * step)
+        hours = step / 6
+        day = hours / 24
+        weather += rand.gauss(0, 0.05)
+        weather *= 0.995
+        # Warm afternoons, cool nights; a warmer middle of the week.
+        temperature = 16.5 + 2.5 * math.sin(math.pi * day / 7) + 5.5 * math.sin(2 * math.pi * (hours - 9) / 24) + weather + rand.gauss(0, 0.25)
+        humidity = min(97.0, max(30.0, 68 - 2.4 * (temperature - 16.5) + rand.gauss(0, 1.2)))
+        pressure = 1013 + 4 * math.sin(2 * math.pi * day / 5) + rand.gauss(0, 0.15)
+        sun = max(0.0, math.sin(math.pi * (hours % 24 - 5) / 16)) if 5 <= hours % 24 <= 21 else 0.0
+        illuminance = sun * rand.uniform(0.35, 1.0) * 55000
+        rows.append(
+            {
+                "createdAt": time.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+                "temperature": f"{temperature:.2f}",
+                "humidity": f"{humidity:.1f}",
+                "pressure": f"{pressure:.1f}",
+                "illuminance": round(illuminance),
+            }
+        )
+    # Sensor glitches: single impossible values.
+    for index, column, value in [
+        (95, "temperature", "-40.00"),
+        (310, "temperature", "85.00"),
+        (311, "humidity", "0.0"),
+        (522, "temperature", "-40.00"),
+        (700, "humidity", "100.0"),
+        (861, "temperature", "85.00"),
+    ]:
+        rows[index][column] = value
+    # Dropped readings: the row is there, the values are not.
+    for index in (180, 181, 640):
+        rows[index]["temperature"] = ""
+        rows[index]["humidity"] = ""
+    with open(OUT / "measurements.csv", "w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0]))
+        writer.writeheader()
+        writer.writerows(rows)
+
+
 if __name__ == "__main__":
     stations()
     zones()
     weather()
+    measurements()
     print("written to", OUT)

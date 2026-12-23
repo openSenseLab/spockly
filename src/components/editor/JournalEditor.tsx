@@ -217,7 +217,7 @@ export function JournalEditor() {
             <JournalMenu
               onOpen={open}
               onNew={() => open(createJournal())}
-              onExample={() => void createExampleJournal().then(open)}
+              onExample={(id) => void createExampleJournal(id).then(open)}
             />
           </>
         }

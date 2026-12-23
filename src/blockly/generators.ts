@@ -8,7 +8,6 @@ import { CATEGORICAL, SEQUENTIAL } from '../components/outputs/palette'
 import { getEditorContext } from './context'
 import { csvDateOptions, csvOptions, downloadName, formatOf, gisPath, literal, str, toIdentifier } from './python'
 import { PIPELINE, centreColumns, crsAt, isNumericColumn } from './schema'
-import { SELECT_BLOCK, referenceCode, referenceNeedsPandas, referenceOf } from './reference'
 import { selectionValue } from './selection'
 import { shadowValue } from './valueInputs'
 import { parseValues } from './valuePicker'
@@ -196,8 +195,6 @@ const loaders: Record<string, Generator> = {
     if (!path) return `# ${name}: choose a value in the block (run the data block first)\n`
     return `${pythonValue(name, `${dataset(block)}_json`, path)}print(${str(`${name}:`)}, ${name})\n`
   },
-  // A selection copies nothing: blocks of the analysis toolbox read the data directly.
-  [SELECT_BLOCK]: () => '',
   spk_take_stat: (block) => {
     if (sameAsSource(block)) return sameNameComment(block)
     const name = dataset(block, 'NAME')
@@ -607,25 +604,11 @@ for (const [type, generator] of Object.entries({ ...loaders, ...steps })) {
   pythonGenerator.forBlock[type] = generator as (typeof pythonGenerator.forBlock)[string]
 }
 
-/** Dataset of the pipeline a block sits in (its columns are read from df there). */
-const pipelineDataset = (block: Blockly.Block) => {
-  const root = block.getRootBlock()
-  return root.type === PIPELINE ? dataset(root) : undefined
-}
-
-/** Column / value blocks: direct access into the original data, e.g. stations["temperature"]. */
-const referenceBlock = (block: Blockly.Block, generator: PythonGenerator, nameField: string, fallback: () => string): [string, Order] => {
-  const { ref } = referenceOf(block)
-  if (!ref) return [fallback(), Order.MEMBER]
-  if (referenceNeedsPandas(ref)) addImports(generator, 'pd')
-  return [referenceCode(ref, f(block, nameField), pipelineDataset(block)), Order.FUNCTION_CALL]
-}
-
-pythonGenerator.forBlock.spk_column = (block, generator) =>
-  referenceBlock(block, generator as PythonGenerator, 'COLUMN', () => col(f(block, 'COLUMN')))
+pythonGenerator.forBlock.spk_column = (block) =>
+  // A column is a name in the table of its "use dataset" block; outside one it means nothing.
+  block.getRootBlock().type === PIPELINE ? [col(f(block, 'COLUMN')), Order.MEMBER] : ['', Order.ATOMIC]
 pythonGenerator.forBlock.spk_colour = (block) => [str(f(block, 'COLOUR')), Order.ATOMIC]
 pythonGenerator.forBlock.spk_dataset = (block) => [dataset(block, 'NAME'), Order.ATOMIC]
-pythonGenerator.forBlock.spk_value = (block, generator) =>
-  referenceBlock(block, generator as PythonGenerator, 'NAME', () => toIdentifier(f(block, 'NAME') || 'value'))
+pythonGenerator.forBlock.spk_value = (block) => [toIdentifier(f(block, 'NAME') || 'value'), Order.ATOMIC]
 
 export { pythonGenerator }

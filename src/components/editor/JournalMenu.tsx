@@ -2,6 +2,7 @@ import { Download, EllipsisVertical, Eye, FastForward, FilePlus2, FolderOpen, Pu
 import { useRef, useState } from 'react'
 
 import { useT } from '../../i18n'
+import type { ExampleId } from '../../journal/exampleJournal'
 import { runAll } from '../../journal/runner'
 import { downloadFile, fileSlug } from '../../journal/share'
 import { useJournalStore } from '../../journal/store'
@@ -13,7 +14,7 @@ import { IconButton, Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } f
 type Props = {
   onOpen: (journal: Journal) => void
   onNew: () => void
-  onExample: () => void
+  onExample: (id: ExampleId) => void
 }
 
 export function JournalMenu({ onOpen, onNew, onExample }: Props) {
@@ -62,7 +63,10 @@ export function JournalMenu({ onOpen, onNew, onExample }: Props) {
           <MenuItem onSelect={() => confirmReplace() && onNew()}>
             <FilePlus2 /> {t.menu.new}
           </MenuItem>
-          <MenuItem onSelect={() => confirmReplace() && onExample()}>
+          <MenuItem onSelect={() => confirmReplace() && onExample('timeseries')}>
+            <Sparkles /> {t.menu.exampleTimeSeries}
+          </MenuItem>
+          <MenuItem onSelect={() => confirmReplace() && onExample('airquality')}>
             <Sparkles /> {t.menu.example}
           </MenuItem>
           <MenuSeparator />

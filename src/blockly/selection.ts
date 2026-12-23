@@ -1,7 +1,5 @@
 import type * as Blockly from 'blockly'
 
-import { referenceOf } from './reference'
-
 /**
  * Columns and datasets are blocks of their own ("pm10", "stations") that plug into slots
  * of the analysis blocks, instead of dropdown menus. The toolbox offers one block per
@@ -15,6 +13,8 @@ export const DATASET_BLOCK = 'spk_dataset'
 export const COLUMN_CHECK = 'Column'
 export const DATASET_CHECK = 'Dataset'
 export const COLOUR_CHECK = 'Colour'
+/** Extra check of a column block by the column's kind: numeric columns also fit calculations. */
+export const COLUMN_TYPES: Record<string, string> = { number: 'NumberColumn', text: 'StringColumn', category: 'StringColumn', boolean: 'BooleanColumn' }
 
 type SlotKind = 'column' | 'dataset'
 type Slot = { input: string; kind: SlotKind }
@@ -72,11 +72,7 @@ export const selectionValue = (block: Blockly.Block | null | undefined, input: s
   if (block.getField(input)) return String(block.getFieldValue(input) ?? '')
   const target = block.getInputTargetBlock(input)
   if (!target || !target.isEnabled()) return ''
-  if (target.type === COLUMN_BLOCK) {
-    // A column of a table: its real name (the block may show another one).
-    const ref = referenceOf(target).ref
-    return ref?.kind === 'column' ? ref.column : String(target.getFieldValue('COLUMN') ?? '')
-  }
+  if (target.type === COLUMN_BLOCK) return String(target.getFieldValue('COLUMN') ?? '')
   if (target.type === DATASET_BLOCK) return String(target.getFieldValue('NAME') ?? '')
   return ''
 }
