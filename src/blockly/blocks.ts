@@ -641,22 +641,33 @@ define(
         ]),
         { type: 'input_dummy', name: 'POINTS_ROW' },
       ],
-      message8: t.chartColor,
-      args8: [colourSlot('COLOR')],
-      message9: t.chartTitle,
-      args9: [input('TITLE', '')],
+      // Line and scatter charts zoom to the data; "0" shows the whole range from zero (bars always start at 0).
+      message8: `${t.chartYStart} %2`,
+      args8: [
+        dropdown('YSTART', [
+          [t.chartYStarts.data, 'data'],
+          [t.chartYStarts.zero, 'zero'],
+        ]),
+        { type: 'input_dummy', name: 'YSTART_ROW' },
+      ],
+      message9: t.chartColor,
+      args9: [colourSlot('COLOR')],
+      message10: t.chartTitle,
+      args10: [input('TITLE', '')],
       tooltip: t.showChartTip,
     }),
   (block) => {
     yAxes(block)
-    pointsRow(block)
+    kindRows(block)
   },
 )
 
-/** The "data points" row only matters for line and scatter charts: hidden for bars and histograms. */
-const pointsRow = (block: Blockly.Block) => {
+/** The "data points" and "y axis from" rows only matter for line and scatter charts: hidden for bars and histograms. */
+const kindRows = (block: Blockly.Block) => {
   const update = (kind: string) => {
-    block.getInput('POINTS_ROW')?.setVisible(kind === 'line' || kind === 'scatter')
+    const shown = kind === 'line' || kind === 'scatter'
+    block.getInput('POINTS_ROW')?.setVisible(shown)
+    block.getInput('YSTART_ROW')?.setVisible(shown)
     // Redraw only a block that is set up: while loading, Blockly draws everything afterwards.
     if (block.rendered && block.initialized) (block as Blockly.BlockSvg).render()
   }

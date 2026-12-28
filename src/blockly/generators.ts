@@ -455,6 +455,9 @@ const steps: Record<string, Generator> = {
     const linePoint = { small: 'point=alt.OverlayMarkDef(size=12)', none: '', large: 'point=True' }[points] ?? ''
     const dotSize = points === 'large' ? 60 : 12
     const args = (...parts: string[]) => parts.filter(Boolean).join(', ')
+    // Line and scatter charts zoom to the data range unless "y axis from 0" is chosen; bars always start at 0.
+    const fit = (kind === 'line' || kind === 'scatter') && f(block, 'YSTART') !== 'zero'
+    const yScale = fit ? 'scale=alt.Scale(zero=False)' : ''
     const mark =
       { bar: `mark_bar(${options})`, line: `mark_line(${args(linePoint, options)})`, scatter: `mark_circle(${args(`size=${dotSize}`, options)})`, histogram: `mark_bar(${options})` }[kind] ??
       `mark_bar(${options})`
@@ -478,7 +481,7 @@ const steps: Record<string, Generator> = {
       const encode = [
         xEncoding,
         // stack=None: bars of different series overlap (or sit side by side) instead of adding up.
-        `y=alt.Y("value:Q", title=${yTitle}${kind === 'bar' ? ', stack=None' : ''})`,
+        `y=alt.Y(${args('"value:Q"', `title=${yTitle}`, kind === 'bar' ? 'stack=None' : '', yScale)})`,
         'color=alt.Color("series:N", title=None)',
         ...(kind === 'bar' ? ['xOffset="series:N"'] : []),
       ]
@@ -490,7 +493,8 @@ const steps: Record<string, Generator> = {
     if (several) {
       // One panel per y axis, one above the other, each with its own scale (and label).
       const labelled = ys.some((entry) => entry.label)
-      const encode = [xEncoding, labelled ? 'y=alt.Y(column, title=label)' : 'y=column', ...(color ? [`color=${str(color)}`] : [])]
+      const yPanel = labelled || yScale ? `y=alt.Y(${args('column', labelled ? 'title=label' : '', yScale)})` : 'y=column'
+      const encode = [xEncoding, yPanel, ...(color ? [`color=${str(color)}`] : [])]
       const panel = `alt.Chart(chart_data).${mark}.encode(${encode.join(', ')}).properties(height=160, width="container")`
       const loop = labelled
         ? `for column, label in [${ys.map((entry) => `(${str(entry.name)}, ${entry.label || str(entry.name)})`).join(', ')}]`
@@ -499,7 +503,11 @@ const steps: Record<string, Generator> = {
     }
     const y = ys[0]
     const yEncoding =
-      kind === 'histogram' || !y ? 'y="count()"' : y.label ? `y=alt.Y(${str(y.name)}, title=${y.label})` : `y=${str(y.name)}`
+      kind === 'histogram' || !y
+        ? 'y="count()"'
+        : y.label || yScale
+          ? `y=alt.Y(${args(str(y.name), y.label ? `title=${y.label}` : '', yScale)})`
+          : `y=${str(y.name)}`
     const encode = [xEncoding, yEncoding, ...(color ? [`color=${str(color)}`] : [])]
     return `${table}chart = alt.Chart(chart_data).${mark}.encode(${encode.join(', ')}).properties(${[...titled, 'width="container"'].join(', ')})\ndisplay(chart)\n`
   },
