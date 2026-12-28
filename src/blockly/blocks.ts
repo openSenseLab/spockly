@@ -631,14 +631,41 @@ define(
         ]),
         { type: 'input_dummy', name: 'LAYOUT_ROW' },
       ],
-      message7: t.chartColor,
-      args7: [colourSlot('COLOR')],
-      message8: t.chartTitle,
-      args8: [input('TITLE', '')],
+      // How data points are drawn; only shown for line and scatter charts. The first option is the default.
+      message7: `${t.chartPoints} %2`,
+      args7: [
+        dropdown('POINTS', [
+          [t.chartPointsOptions.small, 'small'],
+          [t.chartPointsOptions.none, 'none'],
+          [t.chartPointsOptions.large, 'large'],
+        ]),
+        { type: 'input_dummy', name: 'POINTS_ROW' },
+      ],
+      message8: t.chartColor,
+      args8: [colourSlot('COLOR')],
+      message9: t.chartTitle,
+      args9: [input('TITLE', '')],
       tooltip: t.showChartTip,
     }),
-  (block) => yAxes(block),
+  (block) => {
+    yAxes(block)
+    pointsRow(block)
+  },
 )
+
+/** The "data points" row only matters for line and scatter charts: hidden for bars and histograms. */
+const pointsRow = (block: Blockly.Block) => {
+  const update = (kind: string) => {
+    block.getInput('POINTS_ROW')?.setVisible(kind === 'line' || kind === 'scatter')
+    // Redraw only a block that is set up: while loading, Blockly draws everything afterwards.
+    if (block.rendered && block.initialized) (block as Blockly.BlockSvg).render()
+  }
+  block.getField('KIND')?.setValidator((kind: string) => {
+    update(kind)
+    return kind
+  })
+  update(String(block.getFieldValue('KIND')))
+}
 
 /** Extra state of "show chart": the input names of the extra y axes, in order ({ yAxes: 3 } is an older count). */
 type YAxesState = { yAxes?: string[] | number; labels?: Record<string, string> } | null

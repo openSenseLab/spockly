@@ -450,8 +450,13 @@ const steps: Record<string, Generator> = {
     )
     const table = `chart_data = pd.DataFrame({\n${entries.join('')}})\n`
     const options = fixed ? `color=${str(fixed)}` : ''
+    // Data points: small (default), none (line only) or large. A scatter plot always needs dots.
+    const points = f(block, 'POINTS') || 'small'
+    const linePoint = { small: 'point=alt.OverlayMarkDef(size=12)', none: '', large: 'point=True' }[points] ?? ''
+    const dotSize = points === 'large' ? 60 : 12
+    const args = (...parts: string[]) => parts.filter(Boolean).join(', ')
     const mark =
-      { bar: `mark_bar(${options})`, line: `mark_line(point=True${options ? `, ${options}` : ''})`, scatter: `mark_circle(size=60${options ? `, ${options}` : ''})`, histogram: `mark_bar(${options})` }[kind] ??
+      { bar: `mark_bar(${options})`, line: `mark_line(${args(linePoint, options)})`, scatter: `mark_circle(${args(`size=${dotSize}`, options)})`, histogram: `mark_bar(${options})` }[kind] ??
       `mark_bar(${options})`
     const xTitle = xColumn.label ? [`title=${xColumn.label}`] : []
     const xEncoding =
