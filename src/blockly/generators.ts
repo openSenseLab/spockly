@@ -26,11 +26,11 @@ const fixedColour = (block: Blockly.Block, input: string) => {
 }
 /** The name shown on a column / value block (used as column name in a chart's table). */
 const labelOf = (block: Blockly.Block) => String(block.getFieldValue('COLUMN') ?? block.getFieldValue('NAME') ?? '')
-/** An axis label as Python: the typed text, or the value block plugged in; '' when empty. */
+/** An axis label as Python: the text of a text block, or the value block plugged in; '' when empty (column name). */
 const axisLabel = (block: Blockly.Block, generator: PythonGenerator, input: string) => {
   const target = block.getInputTargetBlock(input)
   if (!target?.isEnabled()) return ''
-  if (target.isShadow()) {
+  if (target.type === 'text') {
     const text = String(target.getFieldValue('TEXT') ?? '').trim()
     return text ? str(text) : ''
   }

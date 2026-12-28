@@ -19,6 +19,8 @@ export const createExampleJournal = async (id: ExampleId): Promise<Journal> => (
 
 const column = (name: string) => ({ block: columnBlock(name) })
 const textShadow = (text: string) => ({ shadow: { type: 'text', fields: { TEXT: text } } })
+/** A real (draggable) text block, e.g. an axis label. */
+const textBlock = (text: string) => ({ block: { type: 'text', fields: { TEXT: text } } })
 const filter = (name: string, op: string, value: string) => ({ type: 'spk_filter', fields: { OP: op }, inputs: { COLUMN: column(name), VALUE: textShadow(value) } })
 
 /** Line chart of temperature and humidity over time, one panel each. */
@@ -29,9 +31,9 @@ const timeSeriesChart = (title: string, temperature: string, humidity: string) =
   inputs: {
     X: column('createdAt'),
     Y: column('temperature'),
-    Y_LABEL: textShadow(temperature),
+    Y_LABEL: textBlock(temperature),
     Y_00000001: column('humidity'),
-    Y_00000001_LABEL: textShadow(humidity),
+    Y_00000001_LABEL: textBlock(humidity),
   },
 })
 

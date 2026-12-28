@@ -116,7 +116,9 @@ export const columnsForBlock = (block: Blockly.Block | null): string[] => column
  * steps, each with its kind when known (columns made by steps: number or unknown).
  */
 export const pipelineColumns = (pipeline: Blockly.Block) => {
-  const dataset = toIdentifier(selectionValue(pipeline, 'DATASET'))
+  // An empty gap has no dataset (toIdentifier would turn '' into a placeholder name).
+  const name = selectionValue(pipeline, 'DATASET')
+  const dataset = name ? toIdentifier(name) : ''
   const fields = useKernelStore.getState().schemas[dataset]
   if (!dataset || !fields) return { dataset, columns: null }
   const steps: Blockly.Block[] = []
