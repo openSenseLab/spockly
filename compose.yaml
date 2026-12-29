@@ -1,0 +1,14 @@
+services:
+  spockly:
+    # Published by .github/workflows/docker.yml; `docker compose up --build` builds it locally instead.
+    image: ghcr.io/opensenselab/spockly:${SPOCKLY_VERSION:-latest}
+    build: .
+    restart: unless-stopped
+    init: true # forwards SIGTERM so `docker compose down` stops the server at once
+    ports:
+      - "${SPOCKLY_PORT:-8787}:8787"
+    volumes:
+      - spockly-data:/data
+
+volumes:
+  spockly-data:
