@@ -30,6 +30,7 @@ export const SELECTION_SLOTS: Record<string, Slot[]> = {
   spk_filter_in: columns('COLUMN'),
   spk_sort: columns('COLUMN'),
   spk_group: columns('BY', 'COLUMN'),
+  spk_pivot: columns('COLUMNS', 'VALUES', 'INDEX'),
   spk_convert: columns('COLUMN'),
   spk_round: columns('COLUMN'),
   spk_rename: columns('COLUMN'),

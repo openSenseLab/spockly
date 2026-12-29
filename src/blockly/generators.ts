@@ -57,6 +57,10 @@ const whole = (block: Blockly.Block, generator: PythonGenerator, name: string, o
   return offset ? `max(0, int(${code}) ${offset < 0 ? '-' : '+'} ${Math.abs(offset)})` : `int(${code})`
 }
 const col = (name: string) => `df[${str(name)}]`
+/** Vega-Lite reads "." (and "[ ]") in a field name as a path into nested data, e.g. "PM2.5" or "lastMeasurement.value". */
+const isPath = (name: string) => /[.[\]]/.test(name)
+/** A column name as a chart field: such characters escaped ("PM2\\.5"), so the column itself is meant. */
+const chartField = (name: string) => str(name.replace(/[.[\]]/g, '\\$&'))
 const dataset = (block: Blockly.Block, name = 'DATASET') => toIdentifier(f(block, name))
 
 const IMPORTS = {
@@ -127,6 +131,14 @@ const toPoints = (name: string, lon: string, lat: string, generator: PythonGener
   return `${name} = gpd.GeoDataFrame(${name}, geometry=gpd.points_from_xy(${name}[${str(lon)}], ${name}[${str(lat)}]), crs="EPSG:4326")\n`
 }
 
+/** Python that turns text columns holding ISO dates and times (e.g. "2026-12-28T17:50:00Z") into dates. */
+const isoDates = (name: string) =>
+  `# text columns that hold dates and times become dates\n` +
+  `for column in ${name}.select_dtypes("object"):\n` +
+  `    dates = pd.to_datetime(${name}[column], errors="coerce", format="ISO8601")\n` +
+  `    if dates.notna().mean() > 0.9:\n` +
+  `        ${name}[column] = dates\n`
+
 const sameAsSource = (block: Blockly.Block) => dataset(block, 'NAME') === dataset(block)
 const sameNameComment = (block: Blockly.Block) =>
   `# ${dataset(block, 'NAME')}: choose a name that differs from the dataset, so the dataset stays as it is\n`
@@ -150,14 +162,7 @@ const loaders: Record<string, Generator> = {
     if (format !== 'csv') return loadJson(name, url, format, false, generator)
     addImports(generator, 'pd')
     // The file is only known after downloading it: text columns that hold ISO dates become dates.
-    return (
-      `${name} = pd.read_csv(${str(url)})\n` +
-      `# text columns that hold dates and times become dates\n` +
-      `for column in ${name}.select_dtypes("object"):\n` +
-      `    dates = pd.to_datetime(${name}[column], errors="coerce", format="ISO8601")\n` +
-      `    if dates.notna().mean() > 0.9:\n` +
-      `        ${name}[column] = dates\n`
-    )
+    return `${name} = pd.read_csv(${str(url)})\n${isoDates(name)}`
   },
   spk_load_file: (block, generator) => {
     const name = dataset(block, 'NAME')
@@ -180,7 +185,9 @@ const loaders: Record<string, Generator> = {
     const selection = parseSelection(f(block, 'PATH'))
     if (!selection) return `# ${dataset(block, 'NAME')}: choose a list in the block (run the data block first)\n`
     addImports(generator, 'pd')
-    return pythonTable(dataset(block, 'NAME'), `${dataset(block)}_json`, selection, parseValues(f(block, 'COLUMNS')).map(String))
+    const name = dataset(block, 'NAME')
+    // JSON has no date type: times such as "2026-12-28T17:50:00Z" become dates, e.g. for a timeline.
+    return pythonTable(name, `${dataset(block)}_json`, selection, parseValues(f(block, 'COLUMNS')).map(String)) + isoDates(name)
   },
   spk_take_columns: (block) => {
     if (sameAsSource(block)) return sameNameComment(block)
@@ -283,6 +290,15 @@ const steps: Record<string, Generator> = {
     const column = f(block, 'COLUMN')
     const named = agg === 'count' ? `count=(${by}, "size")` : `${toIdentifier(`${agg}_${column}`)}=(${str(column)}, ${str(agg)})`
     return `df = df.groupby(${by}, as_index=False).agg(${named})\n`
+  },
+  spk_pivot: (block) => {
+    const [columns, values, index] = ['COLUMNS', 'VALUES', 'INDEX'].map((name) => f(block, name))
+    if (!columns || !values || !index) return '# one column per …: fill in all three gaps\n'
+    // mean: two values for the same row and column (e.g. a repeated measurement) don't stop the step.
+    return (
+      `df = df.pivot_table(index=${str(index)}, columns=${str(columns)}, values=${str(values)}, aggfunc="mean").reset_index()\n` +
+      `df.columns.name = None\n`
+    )
   },
   spk_compute: (block, generator) => {
     const value = generator.valueToCode(block, 'VALUE', Order.NONE) || 'None'
@@ -427,7 +443,8 @@ const steps: Record<string, Generator> = {
       let name = base
       for (let n = 2; used.has(name); n++) name = `${base}_${n}`
       used.add(name)
-      return { name, code, label: axisLabel(block, generator, `${input}_LABEL`) }
+      // An escaped name would show its backslash as the axis title: such columns get their name as title.
+      return { name, code, label: axisLabel(block, generator, `${input}_LABEL`) || (isPath(name) ? str(name) : '') }
     }
     const xColumn = column('X')
     if (!xColumn) return `# chart: put a column block into "x axis"\n`
@@ -443,6 +460,7 @@ const steps: Record<string, Generator> = {
 
     const x = xColumn.name
     const color = colorColumn?.name ?? ''
+    const colorEncoding = !color ? [] : isPath(color) ? [`color=alt.Color(${chartField(color)}, title=${str(color)})`] : [`color=${str(color)}`]
     // Drawn together, a series' label is its name in the table, so legend and tooltip show it.
     const key = (entry: { name: string; label: string }) => (together && entry.label) || str(entry.name)
     const entries = [xColumn, ...yColumns, ...(colorColumn ? [colorColumn] : [])].map(
@@ -464,12 +482,12 @@ const steps: Record<string, Generator> = {
     const xTitle = xColumn.label ? [`title=${xColumn.label}`] : []
     const xEncoding =
       kind === 'histogram'
-        ? `x=alt.X(${[str(x), 'bin=True', ...xTitle].join(', ')})`
+        ? `x=alt.X(${[chartField(x), 'bin=True', ...xTitle].join(', ')})`
         : kind === 'bar'
-          ? `x=alt.X(${[str(x), 'sort=None', 'axis=alt.Axis(labelAngle=0)', ...xTitle].join(', ')})`
+          ? `x=alt.X(${[chartField(x), 'sort=None', 'axis=alt.Axis(labelAngle=0)', ...xTitle].join(', ')})`
           : xTitle.length
-            ? `x=alt.X(${[str(x), ...xTitle].join(', ')})`
-            : `x=${str(x)}`
+            ? `x=alt.X(${[chartField(x), ...xTitle].join(', ')})`
+            : `x=${chartField(x)}`
     const titled = title ? [`title=${str(title)}`] : []
     const ignoredColour = together && block.getInputTargetBlock('COLOR')?.isEnabled() ? '# drawn together, every y axis gets its own colour: the colour gap is not used\n' : ''
 
@@ -477,6 +495,8 @@ const steps: Record<string, Generator> = {
       // Long format: one row per x value and series, so each series becomes a line of its own colour.
       const keys = ys.map(key)
       const literal = keys.every((k) => /^"([^"\\]|\\.)*"$/.test(k))
+      // The fold reads field names: escaped like any chart field (the legend still shows the plain names).
+      const folded = keys.map((k) => (/^"([^"\\]|\\.)*"$/.test(k) ? chartField(JSON.parse(k) as string) : k))
       const yTitle = literal ? str(keys.map((k) => JSON.parse(k) as string).join(', ')) : `", ".join([${keys.join(', ')}])`
       const encode = [
         xEncoding,
@@ -486,7 +506,7 @@ const steps: Record<string, Generator> = {
         ...(kind === 'bar' ? ['xOffset="series:N"'] : []),
       ]
       return (
-        `${table}${ignoredColour}chart = alt.Chart(chart_data).transform_fold([${keys.join(', ')}], as_=["series", "value"]).${mark}` +
+        `${table}${ignoredColour}chart = alt.Chart(chart_data).transform_fold([${folded.join(', ')}], as_=["series", "value"]).${mark}` +
         `.encode(${encode.join(', ')}).properties(${[...titled, 'width="container"'].join(', ')})\ndisplay(chart)\n`
       )
     }
@@ -494,11 +514,11 @@ const steps: Record<string, Generator> = {
       // One panel per y axis, one above the other, each with its own scale (and label).
       const labelled = ys.some((entry) => entry.label)
       const yPanel = labelled || yScale ? `y=alt.Y(${args('column', labelled ? 'title=label' : '', yScale)})` : 'y=column'
-      const encode = [xEncoding, yPanel, ...(color ? [`color=${str(color)}`] : [])]
+      const encode = [xEncoding, yPanel, ...colorEncoding]
       const panel = `alt.Chart(chart_data).${mark}.encode(${encode.join(', ')}).properties(height=160, width="container")`
       const loop = labelled
-        ? `for column, label in [${ys.map((entry) => `(${str(entry.name)}, ${entry.label || str(entry.name)})`).join(', ')}]`
-        : `for column in [${ys.map((entry) => str(entry.name)).join(', ')}]`
+        ? `for column, label in [${ys.map((entry) => `(${chartField(entry.name)}, ${entry.label || str(entry.name)})`).join(', ')}]`
+        : `for column in [${ys.map((entry) => chartField(entry.name)).join(', ')}]`
       return `${table}chart = alt.vconcat(*[${panel} ${loop}])${titled.length ? `.properties(${titled.join(', ')})` : ''}\ndisplay(chart)\n`
     }
     const y = ys[0]
@@ -506,9 +526,9 @@ const steps: Record<string, Generator> = {
       kind === 'histogram' || !y
         ? 'y="count()"'
         : y.label || yScale
-          ? `y=alt.Y(${args(str(y.name), y.label ? `title=${y.label}` : '', yScale)})`
-          : `y=${str(y.name)}`
-    const encode = [xEncoding, yEncoding, ...(color ? [`color=${str(color)}`] : [])]
+          ? `y=alt.Y(${args(chartField(y.name), y.label ? `title=${y.label}` : '', yScale)})`
+          : `y=${chartField(y.name)}`
+    const encode = [xEncoding, yEncoding, ...colorEncoding]
     return `${table}chart = alt.Chart(chart_data).${mark}.encode(${encode.join(', ')}).properties(${[...titled, 'width="container"'].join(', ')})\ndisplay(chart)\n`
   },
   spk_map: (block, generator) => mapCode(block, generator),
@@ -623,5 +643,4 @@ pythonGenerator.forBlock.spk_column = (block) =>
 pythonGenerator.forBlock.spk_colour = (block) => [str(f(block, 'COLOUR')), Order.ATOMIC]
 pythonGenerator.forBlock.spk_dataset = (block) => [dataset(block, 'NAME'), Order.ATOMIC]
 pythonGenerator.forBlock.spk_value = (block) => [toIdentifier(f(block, 'NAME') || 'value'), Order.ATOMIC]
-
 export { pythonGenerator }

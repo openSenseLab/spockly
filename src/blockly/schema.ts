@@ -20,10 +20,42 @@ const allColumns = () => {
 const datasetColumns = (name: string) =>
   useKernelStore.getState().schemas[toIdentifier(name)]?.map((field) => field.name) ?? null
 
+/**
+ * The new columns of a pivot step: the distinct values of its "one column per" column (e.g. the sensor
+ * names), as Python reported them for the pipeline's dataset (small columns only). Empty when unknown.
+ */
+const pivotColumns = (step: Blockly.Block): string[] => {
+  const column = selectionValue(step, 'COLUMNS')
+  let pipeline = step.getParent()
+  while (pipeline && pipeline.type !== PIPELINE) pipeline = pipeline.getParent()
+  const dataset = pipeline ? selectionValue(pipeline, 'DATASET') : ''
+  const values = useKernelStore.getState().schemas[toIdentifier(dataset)]?.find((field) => field.name === column)?.values
+  return (values ?? []).map(String)
+}
+
+/**
+ * Whether a step's gaps are filled in. A step dragged in a moment ago changes nothing yet: its empty gaps
+ * must not hide the columns the learner needs to fill them.
+ */
+const isComplete = (step: Blockly.Block) => {
+  const field = (name: string) => selectionValue(step, name)
+  switch (step.type) {
+    case 'spk_pivot':
+      return !!(field('COLUMNS') && field('VALUES') && field('INDEX'))
+    case 'spk_group':
+      return !!field('BY') && (field('AGG') === 'count' || !!field('COLUMN'))
+    case 'spk_rename':
+      return !!(field('COLUMN') && field('NAME'))
+    default:
+      return true
+  }
+}
+
 /** Apply what a step does to the column list, without running Python. */
 const applyStep = (columns: string[], step: Blockly.Block): string[] => {
   const field = (name: string) => selectionValue(step, name)
   const add = (...names: string[]) => [...columns.filter((c) => !names.includes(c)), ...names]
+  if (!isComplete(step)) return columns
   switch (step.type) {
     case 'spk_compute':
     case 'spk_distance':
@@ -63,6 +95,8 @@ const applyStep = (columns: string[], step: Blockly.Block): string[] => {
       const other = datasetColumns(field('DATASET')) ?? []
       return add(...other.filter((c) => !columns.includes(c) && c !== 'geometry'))
     }
+    case 'spk_pivot':
+      return [field('INDEX'), ...pivotColumns(step)]
     default:
       return columns
   }
@@ -145,6 +179,7 @@ export const columnKindAt = (block: Blockly.Block | null, column: string): strin
 /** Columns a step adds that always hold numbers (measurements, counts, statistics). */
 const numericOutputs = (step: Blockly.Block): string[] => {
   const field = (name: string) => selectionValue(step, name)
+  if (!isComplete(step)) return []
   switch (step.type) {
     case 'spk_distance':
     case 'spk_area':
@@ -161,6 +196,8 @@ const numericOutputs = (step: Blockly.Block): string[] => {
       return ['count']
     case 'spk_centroid':
       return centreColumns(step)
+    case 'spk_pivot':
+      return pivotColumns(step)
     default:
       return []
   }

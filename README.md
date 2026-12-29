@@ -19,7 +19,13 @@ page through a link.
      This is also how to clean up a table with many empty or unneeded columns: they are
      simply not selected (`remove column` in an analysis removes a single column)
    - `select from raw the list boxes, fields name, lastMeasurementAt as dataset boxes` turns a
-     list inside a JSON file into a table
+     list inside a JSON file into a table; text columns holding ISO dates become dates
+   - for a list inside another list the fields of the outer items can be kept in every row:
+     `select from station the list sensors › each › lastMeasurements, fields createdAt, value,
+     sensors_title as dataset measurements` (openSenseMap `/boxes/<id>/sensors?count=…`) gives
+     one row per measurement with its sensor. Colour a chart by `sensors_title` for one line per
+     sensor, or turn it into one column per sensor with the analysis step
+     `one column per sensors_title with values of value for each createdAt` (`pivot_table`)
    - `select value meta.total from raw as total` keeps a single JSON value (*Values* category)
 
    Each new table gets its own preview ("Selected from raw") and is used with *use dataset*.

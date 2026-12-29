@@ -374,7 +374,7 @@ export const en = {
     fileTooLarge: 'The file is larger than 20 MB.',
     takeTable: 'select from %1 the list %2',
     takeColumnsAs: 'fields %1 as dataset %2',
-    takeTableTip: 'Makes a new table from one list (or object) inside JSON data, with only the fields you choose. The original stays as it is. Run the data block once, then choose the list.',
+    takeTableTip: 'Makes a new table from one list (or object) inside JSON data, with only the fields you choose. The original stays as it is. Run the data block once, then choose the list. For a list inside another list (e.g. the measurements of each sensor), fields of the outer items such as "sensors_title" can be kept in every row.',
     takeColumns: 'select %2 from %1 as dataset %3',
     takeColumnsTip: 'Makes a new, smaller table with only the columns you need, e.g. without empty or unneeded columns (CSV, JSON and GIS data). The original stays as it is. Keep "geometry" for maps.',
     takeValue: 'select value %2 from %1 as %3',
@@ -411,6 +411,8 @@ export const en = {
     headTip: 'Keeps only the first rows, e.g. for a top 10.',
     group: 'group by %1 and compute %2 of %3',
     groupTip: 'Summarises the rows of each group into one row, e.g. the mean per category.',
+    pivot: 'one column per %1 with values of %2 for each %3',
+    pivotTip: 'Turns a long table (one row per measurement, e.g. with the sensor in a column) into a wide one: one row per time (or other value) and one column per sensor. Several values for the same row and column are averaged.',
     agg: {
       count: 'count',
       mean: 'mean',

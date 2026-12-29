@@ -380,7 +380,7 @@ export const de: Messages = {
     fileTooLarge: 'Die Datei ist größer als 20 MB.',
     takeTable: 'wähle aus %1 die Liste %2',
     takeColumnsAs: 'Felder %1 als Datensatz %2',
-    takeTableTip: 'Macht aus einer Liste (oder einem Objekt) in JSON-Daten eine neue Tabelle mit den gewählten Feldern. Das Original bleibt, wie es ist. Führe den Datenblock einmal aus und wähle dann die Liste.',
+    takeTableTip: 'Macht aus einer Liste (oder einem Objekt) in JSON-Daten eine neue Tabelle mit den gewählten Feldern. Das Original bleibt, wie es ist. Führe den Datenblock einmal aus und wähle dann die Liste. Bei einer Liste in einer anderen Liste (z. B. den Messwerten jedes Sensors) können Felder der äußeren Einträge wie „sensors_title“ in jeder Zeile behalten werden.',
     takeColumns: 'wähle %2 aus %1 als Datensatz %3',
     takeColumnsTip: 'Macht eine neue, kleinere Tabelle nur mit den Spalten, die du brauchst, z. B. ohne leere oder überflüssige Spalten (CSV-, JSON- und GIS-Daten). Das Original bleibt, wie es ist. Behalte „geometry“ für Karten.',
     takeValue: 'wähle Wert %2 aus %1 als %3',
@@ -417,6 +417,8 @@ export const de: Messages = {
     headTip: 'Behält nur die ersten Zeilen, z. B. für eine Top 10.',
     group: 'gruppiere nach %1 und berechne %2 von %3',
     groupTip: 'Fasst die Zeilen jeder Gruppe zu einer Zeile zusammen, z. B. den Mittelwert pro Kategorie.',
+    pivot: 'eine Spalte je %1 mit Werten aus %2 für jedes %3',
+    pivotTip: 'Macht aus einer langen Tabelle (eine Zeile je Messwert, z. B. mit dem Sensor in einer Spalte) eine breite: eine Zeile je Zeitpunkt (oder anderem Wert) und eine Spalte je Sensor. Mehrere Werte für dieselbe Zeile und Spalte werden gemittelt.',
     agg: {
       count: 'Anzahl',
       mean: 'Mittelwert',
