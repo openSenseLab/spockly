@@ -393,7 +393,7 @@ export const en = {
     save: 'save as new dataset %1',
     saveTip: 'Stores the current result under a name so later analysis blocks can use it.',
     join: 'join dataset %1 using column %2',
-    joinTip: 'Adds the columns of another dataset where the values of the given column match.',
+    joinTip: 'Adds the columns of another dataset where the values of the given column match. Columns both tables have get the other dataset\'s name added (value → value_station2).',
     filter: 'keep rows where %1 %2 %3',
     filterTip: 'Keeps only the rows that meet the condition.',
     filterIn: 'keep rows where %1 %2 %3',

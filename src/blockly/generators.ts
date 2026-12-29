@@ -7,7 +7,7 @@ import { useKernelStore } from '../kernel/kernel'
 import { CATEGORICAL, SEQUENTIAL } from '../components/outputs/palette'
 import { getEditorContext } from './context'
 import { csvDateOptions, csvOptions, downloadName, formatOf, gisPath, literal, str, toIdentifier } from './python'
-import { PIPELINE, centreColumns, crsAt, isNumericColumn } from './schema'
+import { PIPELINE, centreColumns, crsAt, isNumericColumn, isRepeatedJoin } from './schema'
 import { selectionValue } from './selection'
 import { shadowValue } from './valueInputs'
 import { parseValues } from './valuePicker'
@@ -259,7 +259,13 @@ const steps: Record<string, Generator> = {
   },
   spk_save: (block) => `${dataset(block, 'NAME')} = df.copy()\n`,
   spk_join: (block) =>
-    `df = df.merge(${dataset(block)}.drop(columns="geometry", errors="ignore"), on=${str(f(block, 'COLUMN'))}, how="left")\n`,
+    !f(block, 'DATASET') || !f(block, 'COLUMN')
+      ? '# join: choose a dataset and a column\n'
+      : isRepeatedJoin(block)
+        ? `# join: ${dataset(block)} is already joined above\n`
+        : // Columns both tables have keep their name here and get the joined dataset's name there (value, value_station2),
+        // so several joins never collide (pandas' default _x/_y would on the third one).
+        `df = df.merge(${dataset(block)}.drop(columns="geometry", errors="ignore"), on=${str(f(block, 'COLUMN'))}, how="left", suffixes=("", ${str(`_${dataset(block)}`)}))\n`,
   spk_filter: (block, generator) => {
     const column = f(block, 'COLUMN')
     const op = f(block, 'OP')

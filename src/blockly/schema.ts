@@ -33,6 +33,15 @@ const pivotColumns = (step: Blockly.Block): string[] => {
   return (values ?? []).map(String)
 }
 
+/** Whether the dataset of a join step is already joined further up in the same pipeline (it would add nothing new). */
+export const isRepeatedJoin = (step: Blockly.Block) => {
+  const name = toIdentifier(selectionValue(step, 'DATASET'))
+  for (let above = step.getPreviousBlock(); above && above.type !== PIPELINE; above = above.getPreviousBlock()) {
+    if (above.type === 'spk_join' && toIdentifier(selectionValue(above, 'DATASET')) === name) return true
+  }
+  return false
+}
+
 /**
  * Whether a step's gaps are filled in. A step dragged in a moment ago changes nothing yet: its empty gaps
  * must not hide the columns the learner needs to fill them.
@@ -46,6 +55,8 @@ const isComplete = (step: Blockly.Block) => {
       return !!field('BY') && (field('AGG') === 'count' || !!field('COLUMN'))
     case 'spk_rename':
       return !!(field('COLUMN') && field('NAME'))
+    case 'spk_join':
+      return !!(field('DATASET') && field('COLUMN')) && !isRepeatedJoin(step)
     default:
       return true
   }
@@ -92,8 +103,12 @@ const applyStep = (columns: string[], step: Blockly.Block): string[] => {
       return [field('BY'), agg === 'count' ? 'count' : toIdentifier(`${agg}_${field('COLUMN')}`)]
     }
     case 'spk_join': {
-      const other = datasetColumns(field('DATASET')) ?? []
-      return add(...other.filter((c) => !columns.includes(c) && c !== 'geometry'))
+      // As in the generated merge: columns both tables have (apart from the join column) keep their name here
+      // and get the other dataset's name there (value, value_station2).
+      const key = field('COLUMN')
+      const suffix = `_${toIdentifier(field('DATASET'))}`
+      const other = (datasetColumns(field('DATASET')) ?? []).filter((c) => c !== 'geometry' && c !== key)
+      return [...columns, ...other.map((c) => (columns.includes(c) ? `${c}${suffix}` : c))]
     }
     case 'spk_pivot':
       return [field('INDEX'), ...pivotColumns(step)]

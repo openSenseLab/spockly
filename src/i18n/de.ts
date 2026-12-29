@@ -399,7 +399,7 @@ export const de: Messages = {
     save: 'speichere als neuen Datensatz %1',
     saveTip: 'Speichert das aktuelle Ergebnis unter einem Namen, damit spätere Analyseblöcke es verwenden können.',
     join: 'verknüpfe Datensatz %1 über Spalte %2',
-    joinTip: 'Fügt die Spalten eines anderen Datensatzes hinzu, wo die Werte der angegebenen Spalte übereinstimmen.',
+    joinTip: 'Fügt die Spalten eines anderen Datensatzes hinzu, wo die Werte der angegebenen Spalte übereinstimmen. Spalten, die beide Tabellen haben, bekommen den Namen des anderen Datensatzes angehängt (value → value_station2).',
     filter: 'behalte Zeilen, in denen %1 %2 %3',
     filterTip: 'Behält nur die Zeilen, die die Bedingung erfüllen.',
     filterIn: 'behalte Zeilen, in denen %1 %2 %3',
