@@ -3,7 +3,7 @@ import * as Blockly from 'blockly'
 import { format, getMessages, type Messages } from '../i18n'
 import { useKernelStore } from '../kernel/kernel'
 import { toIdentifier } from './python'
-import { COLOURS } from './blocks'
+import { COLOURS, setShowColumns } from './blocks'
 import { knownDatasets, knownValues } from './fields'
 import { LIBRARY_CATEGORY } from './library'
 import { PIPELINE, OTHER_DATASET_INPUTS, pipelineColumns } from './schema'
@@ -66,15 +66,7 @@ const pipelineColumnItems = (workspace: Blockly.WorkspaceSvg): Blockly.utils.too
   if (!pipelines.length) return [label(t.columnsNoPipeline)]
   const items: Blockly.utils.toolbox.FlyoutItemInfoArray = []
   const shown = new Set<string>()
-  const section = (title: string, columns: { name: string; kind?: string }[] | null) => {
-    items.push(label(title))
-    if (!columns) items.push(label(t.columnsRunFirst))
-    for (const column of columns ?? []) {
-      if (column.name === 'geometry') continue
-      const type = column.kind ? COLUMN_TYPES[column.kind] : undefined
-      items.push({ kind: 'block', ...columnBlock(column.name, type ? { type } : undefined) })
-    }
-  }
+  const section = (title: string, columns: { name: string; kind?: string }[] | null) => items.push(...columnSection(title, columns))
   for (const pipeline of pipelines) {
     const { dataset, columns } = pipelineColumns(pipeline)
     if (!dataset || shown.has(`pipeline:${dataset}`)) continue
@@ -99,6 +91,38 @@ const pipelineColumnItems = (workspace: Blockly.WorkspaceSvg): Blockly.utils.too
   }
   return items
 }
+
+/**
+ * One table's columns for a flyout: a label, then a typed column block per column (geometry left
+ * out), or a note that the data block has to run first (columns unknown).
+ */
+const columnSection = (title: string, columns: { name: string; kind?: string }[] | null): Blockly.utils.toolbox.FlyoutItemInfoArray => [
+  label(title),
+  ...(columns
+    ? columns
+        .filter((column) => column.name !== 'geometry')
+        .map((column) => {
+          const type = column.kind ? COLUMN_TYPES[column.kind] : undefined
+          return { kind: 'block', ...columnBlock(column.name, type ? { type } : undefined) }
+        })
+    : [label(getMessages().toolbox.columnsRunFirst)]),
+]
+
+// The button on "use dataset": the toolbox flyout with only that table's columns, to drag out.
+setShowColumns((pipeline) => {
+  const toolbox = pipeline.workspace.getToolbox()
+  const flyout = toolbox?.getFlyout()
+  if (!toolbox || !flyout) return
+  const t = getMessages().toolbox
+  const { dataset, columns } = pipelineColumns(pipeline)
+  // Open it as the Data category, so it closes like any category (click on the workspace, a
+  // drag out, or a click on "Data"); Blockly only closes the flyout of a selected category.
+  const data = toolbox
+    .getToolboxItems()
+    .find((item) => item.isSelectable() && String((item as Blockly.ToolboxCategory).getContents?.()).startsWith(DATA_CATEGORY))
+  if (data && toolbox.getSelectedItem() !== data) toolbox.setSelectedItem(data)
+  flyout.show(dataset ? columnSection(format(t.columnsOf, { dataset }), columns) : [label(t.columnsNoDataset)])
+})
 
 /** Data cells only load data: a small always-open flyout instead of categories. */
 export const buildDataToolbox = (t: Messages['toolbox']): Blockly.utils.toolbox.ToolboxDefinition => ({

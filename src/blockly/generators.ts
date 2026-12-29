@@ -26,11 +26,11 @@ const fixedColour = (block: Blockly.Block, input: string) => {
 }
 /** The name shown on a column / value block (used as column name in a chart's table). */
 const labelOf = (block: Blockly.Block) => String(block.getFieldValue('COLUMN') ?? block.getFieldValue('NAME') ?? '')
-/** An axis label as Python: the typed text, or the value block plugged in; '' when empty. */
+/** An axis label as Python: the text of a text block, or the value block plugged in; '' when empty (column name). */
 const axisLabel = (block: Blockly.Block, generator: PythonGenerator, input: string) => {
   const target = block.getInputTargetBlock(input)
   if (!target?.isEnabled()) return ''
-  if (target.isShadow()) {
+  if (target.type === 'text') {
     const text = String(target.getFieldValue('TEXT') ?? '').trim()
     return text ? str(text) : ''
   }
@@ -450,8 +450,16 @@ const steps: Record<string, Generator> = {
     )
     const table = `chart_data = pd.DataFrame({\n${entries.join('')}})\n`
     const options = fixed ? `color=${str(fixed)}` : ''
+    // Data points: small (default), none (line only) or large. A scatter plot always needs dots.
+    const points = f(block, 'POINTS') || 'small'
+    const linePoint = { small: 'point=alt.OverlayMarkDef(size=12)', none: '', large: 'point=True' }[points] ?? ''
+    const dotSize = points === 'large' ? 60 : 12
+    const args = (...parts: string[]) => parts.filter(Boolean).join(', ')
+    // Line and scatter charts zoom to the data range unless "y axis from 0" is chosen; bars always start at 0.
+    const fit = (kind === 'line' || kind === 'scatter') && f(block, 'YSTART') !== 'zero'
+    const yScale = fit ? 'scale=alt.Scale(zero=False)' : ''
     const mark =
-      { bar: `mark_bar(${options})`, line: `mark_line(point=True${options ? `, ${options}` : ''})`, scatter: `mark_circle(size=60${options ? `, ${options}` : ''})`, histogram: `mark_bar(${options})` }[kind] ??
+      { bar: `mark_bar(${options})`, line: `mark_line(${args(linePoint, options)})`, scatter: `mark_circle(${args(`size=${dotSize}`, options)})`, histogram: `mark_bar(${options})` }[kind] ??
       `mark_bar(${options})`
     const xTitle = xColumn.label ? [`title=${xColumn.label}`] : []
     const xEncoding =
@@ -473,7 +481,7 @@ const steps: Record<string, Generator> = {
       const encode = [
         xEncoding,
         // stack=None: bars of different series overlap (or sit side by side) instead of adding up.
-        `y=alt.Y("value:Q", title=${yTitle}${kind === 'bar' ? ', stack=None' : ''})`,
+        `y=alt.Y(${args('"value:Q"', `title=${yTitle}`, kind === 'bar' ? 'stack=None' : '', yScale)})`,
         'color=alt.Color("series:N", title=None)',
         ...(kind === 'bar' ? ['xOffset="series:N"'] : []),
       ]
@@ -485,7 +493,8 @@ const steps: Record<string, Generator> = {
     if (several) {
       // One panel per y axis, one above the other, each with its own scale (and label).
       const labelled = ys.some((entry) => entry.label)
-      const encode = [xEncoding, labelled ? 'y=alt.Y(column, title=label)' : 'y=column', ...(color ? [`color=${str(color)}`] : [])]
+      const yPanel = labelled || yScale ? `y=alt.Y(${args('column', labelled ? 'title=label' : '', yScale)})` : 'y=column'
+      const encode = [xEncoding, yPanel, ...(color ? [`color=${str(color)}`] : [])]
       const panel = `alt.Chart(chart_data).${mark}.encode(${encode.join(', ')}).properties(height=160, width="container")`
       const loop = labelled
         ? `for column, label in [${ys.map((entry) => `(${str(entry.name)}, ${entry.label || str(entry.name)})`).join(', ')}]`
@@ -494,7 +503,11 @@ const steps: Record<string, Generator> = {
     }
     const y = ys[0]
     const yEncoding =
-      kind === 'histogram' || !y ? 'y="count()"' : y.label ? `y=alt.Y(${str(y.name)}, title=${y.label})` : `y=${str(y.name)}`
+      kind === 'histogram' || !y
+        ? 'y="count()"'
+        : y.label || yScale
+          ? `y=alt.Y(${args(str(y.name), y.label ? `title=${y.label}` : '', yScale)})`
+          : `y=${str(y.name)}`
     const encode = [xEncoding, yEncoding, ...(color ? [`color=${str(color)}`] : [])]
     return `${table}chart = alt.Chart(chart_data).${mark}.encode(${encode.join(', ')}).properties(${[...titled, 'width="container"'].join(', ')})\ndisplay(chart)\n`
   },

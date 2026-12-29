@@ -15,7 +15,9 @@ page through a link.
    Select blocks in the data block make a new, smaller table from what is actually needed;
    the original stays as it is (run the data block once so their pickers know the columns):
    - `select createdAt, temperature, humidity from raw as dataset measurements`
-     generates `measurements = raw[["createdAt", "temperature", "humidity"]].copy()`
+     generates `measurements = raw[["createdAt", "temperature", "humidity"]].copy()`.
+     This is also how to clean up a table with many empty or unneeded columns: they are
+     simply not selected (`remove column` in an analysis removes a single column)
    - `select from raw the list boxes, fields name, lastMeasurementAt as dataset boxes` turns a
      list inside a JSON file into a table
    - `select value meta.total from raw as total` keeps a single JSON value (*Values* category)

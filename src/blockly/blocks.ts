@@ -244,14 +244,36 @@ const step = (colour: string, json: Json): Json => ({
 
 // --- Data ------------------------------------------------------------------
 
-define(PIPELINE, (t) => ({
-  message0: t.pipeline,
-  args0: [datasetSlot('DATASET')],
-  message1: '%1',
-  args1: [{ type: 'input_statement', name: 'STEPS', check: 'step' }],
-  colour: COLOURS.data,
-  tooltip: t.pipelineTip,
-}))
+/** Opens the columns of a "use dataset" block's table to drag out; set by the toolbox (which imports this module). */
+let showColumns: (pipeline: Blockly.BlockSvg) => void = () => {}
+export const setShowColumns = (show: typeof showColumns) => {
+  showColumns = show
+}
+
+/** Three bars: the button on "use dataset" that shows the table's columns. */
+const COLUMNS_ICON = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.5" fill="#fff" fill-opacity=".25"/><path d="M4.5 4.5v7M8 4.5v7M11.5 4.5v7" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>',
+)}`
+
+define(
+  PIPELINE,
+  (t) => ({
+    message0: t.pipeline,
+    args0: [datasetSlot('DATASET')],
+    message1: '%1',
+    args1: [{ type: 'input_statement', name: 'STEPS', check: 'step' }],
+    colour: COLOURS.data,
+    tooltip: t.pipelineTip,
+  }),
+  (block) => {
+    // Only where blocks are edited: not in the toolbox, not in the reader view. Not saved.
+    if (block.isInFlyout || block.workspace.options.readOnly) return
+    const button = new Blockly.FieldImage(COLUMNS_ICON, 16, 16, getMessages().blocks.columnsButton, () => showColumns(block as Blockly.BlockSvg))
+    button.setTooltip(getMessages().blocks.columnsButton)
+    block.appendDummyInput('COLUMNS').appendField(button)
+    block.moveInputBefore('COLUMNS', 'STEPS')
+  },
+)
 
 define(
   'spk_save',
@@ -609,14 +631,52 @@ define(
         ]),
         { type: 'input_dummy', name: 'LAYOUT_ROW' },
       ],
-      message7: t.chartColor,
-      args7: [colourSlot('COLOR')],
-      message8: t.chartTitle,
-      args8: [input('TITLE', '')],
+      // How data points are drawn; only shown for line and scatter charts. The first option is the default.
+      message7: `${t.chartPoints} %2`,
+      args7: [
+        dropdown('POINTS', [
+          [t.chartPointsOptions.small, 'small'],
+          [t.chartPointsOptions.none, 'none'],
+          [t.chartPointsOptions.large, 'large'],
+        ]),
+        { type: 'input_dummy', name: 'POINTS_ROW' },
+      ],
+      // Line and scatter charts zoom to the data; "0" shows the whole range from zero (bars always start at 0).
+      message8: `${t.chartYStart} %2`,
+      args8: [
+        dropdown('YSTART', [
+          [t.chartYStarts.data, 'data'],
+          [t.chartYStarts.zero, 'zero'],
+        ]),
+        { type: 'input_dummy', name: 'YSTART_ROW' },
+      ],
+      message9: t.chartColor,
+      args9: [colourSlot('COLOR')],
+      message10: t.chartTitle,
+      args10: [input('TITLE', '')],
       tooltip: t.showChartTip,
     }),
-  (block) => yAxes(block),
+  (block) => {
+    yAxes(block)
+    kindRows(block)
+  },
 )
+
+/** The "data points" and "y axis from" rows only matter for line and scatter charts: hidden for bars and histograms. */
+const kindRows = (block: Blockly.Block) => {
+  const update = (kind: string) => {
+    const shown = kind === 'line' || kind === 'scatter'
+    block.getInput('POINTS_ROW')?.setVisible(shown)
+    block.getInput('YSTART_ROW')?.setVisible(shown)
+    // Redraw only a block that is set up: while loading, Blockly draws everything afterwards.
+    if (block.rendered && block.initialized) (block as Blockly.BlockSvg).render()
+  }
+  block.getField('KIND')?.setValidator((kind: string) => {
+    update(kind)
+    return kind
+  })
+  update(String(block.getFieldValue('KIND')))
+}
 
 /** Extra state of "show chart": the input names of the extra y axes, in order ({ yAxes: 3 } is an older count). */
 type YAxesState = { yAxes?: string[] | number; labels?: Record<string, string> } | null
@@ -633,42 +693,35 @@ const yAxes = (block: Blockly.Block) => {
   const labelLabel = t.chartLabel.replace('%1', '').trim()
   let extra: string[] = []
 
-  const addRow = (name: string, label = '') => {
+  /** A y axis row and its label gap (empty: the column name; a text block from "Values" sets a label). */
+  const addRow = (name: string) => {
     const remove = new Blockly.FieldImage(MINUS_ICON, 16, 16, t.chartRemoveY, () => removeRow(name))
     block.appendValueInput(name).setCheck(COLUMN_CHECK).appendField(axisLabel).appendField(remove)
     block.appendValueInput(`${name}_LABEL`).setCheck('String').appendField(labelLabel)
-    block.getInput(`${name}_LABEL`)!.connection!.setShadowState({ type: 'text', fields: { TEXT: label } })
   }
 
   /** Make the rows match `names`: drop the others, add the missing ones, keep the order. */
-  const shape = (names: string[], labels: Record<string, string> = {}) => {
+  const shape = (names: string[]) => {
     for (const name of extra.filter((old) => !names.includes(old))) {
       block.removeInput(name)
       block.removeInput(`${name}_LABEL`)
     }
-    for (const name of names.filter((wanted) => !block.getInput(wanted))) addRow(name, labels[name])
+    for (const name of names.filter((wanted) => !block.getInput(wanted))) addRow(name)
     for (const name of names) {
       block.moveInputBefore(name, 'Y_ADD')
       block.moveInputBefore(`${name}_LABEL`, 'Y_ADD')
     }
     extra = [...names]
     block.getInput('LAYOUT_ROW')?.setVisible(extra.length > 0)
-    if (block.rendered) (block as Blockly.BlockSvg).render()
+    // Redraw only a block that is set up (+ / − clicks, undo). While a workspace loads, this runs
+    // before the block tree is set up: rendering then would draw the not yet initialised blocks
+    // around it (e.g. the dataset in "use dataset") without their text, and they would stay empty.
+    if (block.rendered && block.initialized) (block as Blockly.BlockSvg).render()
   }
 
   const state = (): YAxesState => (extra.length ? { yAxes: [...extra] } : null)
-  /**
-   * For undo: the state plus the labels typed into the rows' text gaps. A removed row's text
-   * gap is created anew on undo, so its text has to come back from here.
-   */
-  const undoState = () => {
-    const labels: Record<string, string> = {}
-    for (const name of extra) {
-      const target = block.getInputTargetBlock(`${name}_LABEL`)
-      if (target?.isShadow() && target.getFieldValue('TEXT')) labels[name] = String(target.getFieldValue('TEXT'))
-    }
-    return JSON.stringify({ ...(state() ?? {}), ...(Object.keys(labels).length ? { labels } : {}) })
-  }
+  /** For undo. Blocks in a removed row (column, label) are unplugged first, so undo plugs them back. */
+  const undoState = () => JSON.stringify(state() ?? {})
   /** Change the rows as one undoable step: the block changes plus the new shape. */
   const change = (edit: () => void) => {
     if (!block.isEditable() || block.isInFlyout) return
@@ -703,7 +756,8 @@ const yAxes = (block: Blockly.Block) => {
     const yAxes = saved?.yAxes
     // Older form: a count of rows.
     const names = Array.isArray(yAxes) ? yAxes : typeof yAxes === 'number' ? Array.from({ length: Math.max(0, yAxes - 1) }, (_, i) => `Y${i + 2}`) : []
-    shape(names, saved?.labels)
+    // An older undo state may carry `labels` (from label shadows): real label blocks come back by themselves.
+    shape(names)
   }
   shape([])
 }
