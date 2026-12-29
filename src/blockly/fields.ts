@@ -1,7 +1,7 @@
 import * as Blockly from 'blockly'
 
 import { getMessages } from '../i18n'
-import { choiceAt, describePath, parsePath, parseSelection, tableChoices, valueChoices } from '../journal/extract'
+import { choiceAt, describePath, outerColumns, parsePath, parseSelection, tableChoices, valueChoices } from '../journal/extract'
 import { useKernelStore } from '../kernel/kernel'
 import { CATEGORICAL } from '../components/outputs/palette'
 import { getEditorContext } from './context'
@@ -204,7 +204,10 @@ const columnsToPick = (block: Blockly.Block | null): string[] => {
     const structure = structureOf(block)
     const selection = parseSelection(String(block.getFieldValue('PATH') ?? ''))
     const choice = structure && selection ? choiceAt(structure, selection.path) : null
-    return choice?.kind === 'table' ? choice.columns : []
+    if (choice?.kind !== 'table') return []
+    // Fields of the lists around the rows (e.g. which sensor a measurement belongs to) can be kept too.
+    const outer = outerColumns(structure!, choice.selection).filter((name) => !choice.columns.includes(name))
+    return [...choice.columns, ...outer]
   }
   const dataset = toIdentifier(String(block.getFieldValue('DATASET') ?? ''))
   return useKernelStore.getState().schemas[dataset]?.map((field) => field.name) ?? []

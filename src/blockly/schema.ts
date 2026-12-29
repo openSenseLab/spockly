@@ -20,10 +20,53 @@ const allColumns = () => {
 const datasetColumns = (name: string) =>
   useKernelStore.getState().schemas[toIdentifier(name)]?.map((field) => field.name) ?? null
 
+/**
+ * The new columns of a pivot step: the distinct values of its "one column per" column (e.g. the sensor
+ * names), as Python reported them for the pipeline's dataset (small columns only). Empty when unknown.
+ */
+const pivotColumns = (step: Blockly.Block): string[] => {
+  const column = selectionValue(step, 'COLUMNS')
+  let pipeline = step.getParent()
+  while (pipeline && pipeline.type !== PIPELINE) pipeline = pipeline.getParent()
+  const dataset = pipeline ? selectionValue(pipeline, 'DATASET') : ''
+  const values = useKernelStore.getState().schemas[toIdentifier(dataset)]?.find((field) => field.name === column)?.values
+  return (values ?? []).map(String)
+}
+
+/** Whether the dataset of a join step is already joined further up in the same pipeline (it would add nothing new). */
+export const isRepeatedJoin = (step: Blockly.Block) => {
+  const name = toIdentifier(selectionValue(step, 'DATASET'))
+  for (let above = step.getPreviousBlock(); above && above.type !== PIPELINE; above = above.getPreviousBlock()) {
+    if (above.type === 'spk_join' && toIdentifier(selectionValue(above, 'DATASET')) === name) return true
+  }
+  return false
+}
+
+/**
+ * Whether a step's gaps are filled in. A step dragged in a moment ago changes nothing yet: its empty gaps
+ * must not hide the columns the learner needs to fill them.
+ */
+const isComplete = (step: Blockly.Block) => {
+  const field = (name: string) => selectionValue(step, name)
+  switch (step.type) {
+    case 'spk_pivot':
+      return !!(field('COLUMNS') && field('VALUES') && field('INDEX'))
+    case 'spk_group':
+      return !!field('BY') && (field('AGG') === 'count' || !!field('COLUMN'))
+    case 'spk_rename':
+      return !!(field('COLUMN') && field('NAME'))
+    case 'spk_join':
+      return !!(field('DATASET') && field('COLUMN')) && !isRepeatedJoin(step)
+    default:
+      return true
+  }
+}
+
 /** Apply what a step does to the column list, without running Python. */
 const applyStep = (columns: string[], step: Blockly.Block): string[] => {
   const field = (name: string) => selectionValue(step, name)
   const add = (...names: string[]) => [...columns.filter((c) => !names.includes(c)), ...names]
+  if (!isComplete(step)) return columns
   switch (step.type) {
     case 'spk_compute':
     case 'spk_distance':
@@ -60,9 +103,15 @@ const applyStep = (columns: string[], step: Blockly.Block): string[] => {
       return [field('BY'), agg === 'count' ? 'count' : toIdentifier(`${agg}_${field('COLUMN')}`)]
     }
     case 'spk_join': {
-      const other = datasetColumns(field('DATASET')) ?? []
-      return add(...other.filter((c) => !columns.includes(c) && c !== 'geometry'))
+      // As in the generated merge: columns both tables have (apart from the join column) keep their name here
+      // and get the other dataset's name there (value, value_station2).
+      const key = field('COLUMN')
+      const suffix = `_${toIdentifier(field('DATASET'))}`
+      const other = (datasetColumns(field('DATASET')) ?? []).filter((c) => c !== 'geometry' && c !== key)
+      return [...columns, ...other.map((c) => (columns.includes(c) ? `${c}${suffix}` : c))]
     }
+    case 'spk_pivot':
+      return [field('INDEX'), ...pivotColumns(step)]
     default:
       return columns
   }
@@ -145,6 +194,7 @@ export const columnKindAt = (block: Blockly.Block | null, column: string): strin
 /** Columns a step adds that always hold numbers (measurements, counts, statistics). */
 const numericOutputs = (step: Blockly.Block): string[] => {
   const field = (name: string) => selectionValue(step, name)
+  if (!isComplete(step)) return []
   switch (step.type) {
     case 'spk_distance':
     case 'spk_area':
@@ -161,6 +211,8 @@ const numericOutputs = (step: Blockly.Block): string[] => {
       return ['count']
     case 'spk_centroid':
       return centreColumns(step)
+    case 'spk_pivot':
+      return pivotColumns(step)
     default:
       return []
   }

@@ -254,6 +254,12 @@ svg[display='none'] {
   border-bottom-left-radius: inherit;
 }
 
+/* Tailwind's preflight makes inputs transparent. Blockly's edit box must cover the field's own text,
+   which stays drawn underneath while editing; otherwise both show (doubled text). */
+.blocklyHtmlInput {
+  background-color: #fff;
+}
+
 /* Leaflet's own stylesheet is unlayered, so these overrides must be unlayered too. */
 .leaflet-tooltip.map-label {
   @apply rounded-md border-0 bg-white/90 px-1.5 py-0.5 text-[11px] font-semibold text-ink-800 shadow-sm;

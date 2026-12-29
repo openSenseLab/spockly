@@ -371,6 +371,14 @@ define('spk_group', (t) =>
   }),
 )
 
+define('spk_pivot', (t) =>
+  step(COLOURS.transform, {
+    message0: t.pivot,
+    args0: [columnSlot('COLUMNS'), columnSlot('VALUES'), columnSlot('INDEX')],
+    tooltip: t.pivotTip,
+  }),
+)
+
 define('spk_compute', (t) =>
   step(COLOURS.transform, {
     message0: t.compute,

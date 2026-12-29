@@ -185,6 +185,7 @@ export const buildToolbox = (
         block('spk_sort'),
         block('spk_head'),
         block('spk_group'),
+        block('spk_pivot'),
         block('spk_compute', computeExample),
         block('spk_convert'),
         block('spk_round'),

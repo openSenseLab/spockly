@@ -114,6 +114,48 @@ const allChoices = (root: JsonNode): Choice[] => {
   return result
 }
 
+/** A field of the items of a list around the rows, kept in each row: "sensors_title" for sensors › each › lastMeasurements. */
+export type OuterColumn = { name: string; field: string; loop: number }
+
+/**
+ * The lists around the rows of a selection: every "each" step except the one whose items are the rows
+ * (sensors › each › lastMeasurements › each: "sensors"). `loop` counts the lists from the outside.
+ */
+const outerLists = (path: JsonPath) => {
+  const rows = path.at(-1) === EACH ? path.length - 1 : -1
+  return path.flatMap((key, index) =>
+    key === EACH && index !== rows ? [{ index, key: lastKey(path.slice(0, index)), loop: path.slice(0, index).filter((k) => k === EACH).length }] : [],
+  )
+}
+
+/** Numbers, texts and booleans (also when some items have null there). */
+const isPlain = (node: JsonNode) => {
+  const known = types(node).filter((type) => type !== 'null')
+  return known.length > 0 && known.every((type) => type !== 'object' && type !== 'array')
+}
+
+/**
+ * Plain fields of the outer lists' items that can be kept in each row, e.g. which sensor a measurement belongs to.
+ * Named "<list>_<field>" (sensors_title): no dot, which charts would read as a nested field.
+ */
+export const outerColumns = (root: JsonNode, { path, shape }: TableSelection): string[] => {
+  if (shape !== 'records') return []
+  return outerLists(path).flatMap(({ index, key }) =>
+    (nodeAt(root, path.slice(0, index + 1))?.children ?? [])
+      .filter((child) => child.key && isPlain(child))
+      .map((child) => `${key}_${child.key}`),
+  )
+}
+
+/** The chosen columns that come from outer lists ("sensors_title" → field "title" of the items of "sensors"). */
+const outerChosen = (path: JsonPath, columns: string[]): OuterColumn[] => {
+  const lists = outerLists(path)
+  return columns.flatMap((name) => {
+    const list = lists.find(({ key }) => name.startsWith(`${key}_`))
+    return list ? [{ name, field: name.slice(list.key.length + 1), loop: list.loop }] : []
+  })
+}
+
 /** Readable path for labels: "boxes › each › sensors". */
 export const describePath = (path: JsonPath, each: string, whole: string) =>
   path.length ? path.map((key) => (key === EACH ? each : key)).join(' › ') : whole
@@ -168,7 +210,7 @@ const lenient = (base: string, keys: string[]) =>
  * Python expression for what a table selection takes from `source` (the parsed JSON):
  * a list (records, values) or a dict (fields).
  */
-export const pythonRows = (source: string, { path, shape }: TableSelection) => {
+export const pythonRows = (source: string, { path, shape }: TableSelection, outer: OuterColumn[] = []) => {
   const parts = segments(path)
   if (parts.length === 1) return strict(source, parts[0])
   // A single list taken as it is: data["boxes"]
@@ -176,8 +218,9 @@ export const pythonRows = (source: string, { path, shape }: TableSelection) => {
 
   const loops: string[] = []
   let current = source
+  const loopName = (index: number) => (index === 0 ? 'item' : `item${index + 1}`)
   parts.slice(0, -1).forEach((keys, index) => {
-    const name = index === 0 ? 'item' : `item${index + 1}`
+    const name = loopName(index)
     const iterable = index === 0 ? strict(current, keys) : keys.length ? `(${lenient(current, keys)} or [])` : current
     loops.push(`for ${name} in ${iterable}`)
     current = name
@@ -185,12 +228,17 @@ export const pythonRows = (source: string, { path, shape }: TableSelection) => {
   const last = parts.at(-1)!
   let value = last.length ? lenient(current, last) : current
   if (shape === 'records' && last.length) value = `${value} or {}`
+  // Fields of outer items go into every row: {**item2, "sensors_title": item.get("title")}
+  if (shape === 'records' && outer.length) {
+    const spread = value.includes(' or ') ? `(${value})` : value
+    value = `{**${spread}, ${outer.map((column) => `${py(column.name)}: ${loopName(column.loop)}.get(${py(column.field)})`).join(', ')}}`
+  }
   return `[${value} ${loops.join(' ')}]`
 }
 
 /** Python code that builds the table `name` from a selection, keeping the chosen columns (all when empty). */
 export const pythonTable = (name: string, source: string, selection: TableSelection, columns: string[]) => {
-  const rows = pythonRows(source, selection)
+  const rows = pythonRows(source, selection, outerChosen(selection.path, columns))
   const column = toColumnName(lastKey(selection.path))
   const select = columns.length ? `[[${columns.map(py).join(', ')}]]` : ''
   switch (selection.shape) {
