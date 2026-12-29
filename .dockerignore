@@ -1,0 +1,17 @@
+node_modules
+dist
+# Shared journals of a local server (project root only; public/data/ is part of the app)
+/data
+.git
+.github
+.vscode
+.idea
+**/.DS_Store
+**/*.log
+**/*.local
+.env*
+*.md
+scripts
+Dockerfile
+.dockerignore
+compose.yaml

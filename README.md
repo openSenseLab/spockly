@@ -162,6 +162,29 @@ PORT=8787 SPOCKLY_DATA_DIR=/var/lib/spockly npm start   # app + short-link API
 files in `SPOCKLY_DATA_DIR`, one per link, plus a small metadata file with the hash of
 the edit token. Back up or clean up that folder as needed; there is no expiry yet.
 
+### Docker
+
+The image is published as `ghcr.io/opensenselab/spockly` (amd64 and arm64):
+
+```bash
+docker compose pull && docker compose up -d   # published image, http://localhost:8787
+docker compose up -d --build                  # or build it from this checkout
+```
+
+`SPOCKLY_PORT` changes the port on the host, `SPOCKLY_VERSION` selects an image tag
+(default `latest`). Without Compose:
+
+```bash
+docker run -d --init --restart unless-stopped -p 8787:8787 -v spockly-data:/data ghcr.io/opensenselab/spockly
+```
+
+The image (Node 24 Alpine) holds only `dist/` and `server/` and runs as the unprivileged
+`node` user. Shared journals live in the volume mounted at `/data`; back it up with the
+host's volume tools. Put the container behind a reverse proxy with HTTPS as above.
+
+`.github/workflows/docker.yml` builds the image for every pull request and publishes it
+from `main` (tags `latest`, `main`, `sha-…`) and from version tags (`v1.2.3` → `1.2.3`, `1.2`).
+
 API (also available in `npm run dev` and `npm run preview`):
 
 | Method | Path | |
